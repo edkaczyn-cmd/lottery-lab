@@ -4,6 +4,9 @@ on:
     - cron: "43 5 * * *"    # 11:43 pm Central (12:43 am in summer), after the Lucky Day evening and Powerball draws
     - cron: "43 12 * * *"   # 6:43 am Central, picks up the official Powerball numbers posted overnight
   workflow_dispatch:         # the "Run workflow" button: refresh now
+  push:                      # redeploy when the page or updater changes
+    branches: [main]
+    paths: ["lab/index.html", "update_lab.py"]
 permissions:
   contents: write
   pages: write
