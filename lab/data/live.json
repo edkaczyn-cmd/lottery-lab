@@ -25,16 +25,16 @@
   "next": "Sat, Dec. 19"
  },
  "asOf": "Dec. 18, 2026",
- "updated": "2026-12-18T09:23-06:00",
+ "updated": "2026-12-18T09:38-06:00",
  "log": [
   "Lucky Day midday draws: lotteryusa.com (10 rows read)",
   "Lucky Day evening draws: lotteryusa.com (10 rows read)",
   "Powerball draws: data.ny.gov (1 rows since 2026-12-16)",
   "Powerball draws: lotteryusa.com (0 rows read)",
   "illinoislottery.com not readable (HTTPError)",
-  "Lucky Day jackpot: lotteryusa.com (midday-lucky-day-lotto)",
-  "Powerball jackpot: powerball.com",
-  "Mega Millions jackpot: lotteryusa.com",
-  "Illinois Lotto jackpot: lotteryusa.com"
+  "lotteryusa.com midday-lucky-day-lotto not readable (HTTPError)",
+  "Powerball jackpot: lotteryusa.com",
+  "Mega Millions jackpot: not readable (HTTPError)",
+  "Illinois Lotto jackpot: not readable (HTTPError)"
  ]
 }
