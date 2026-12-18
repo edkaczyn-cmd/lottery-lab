@@ -1,7 +1,40 @@
 {
- "ldl": {"cash": 1100000, "jackpot": "$1.1 million", "sinceWon": "Dec. 6", "jackpotSub": "Advertised for the Dec. 17 evening draw; last won Dec. 6"},
- "pb": {"adv": 60000000, "cash": 25700000, "jackpot": "$60 million", "jackpotSub": "Estimate for Sat., Dec. 19 (cash $25.7 million)"},
- "mm": {"adv": "$70 million", "advNum": 70000000, "cash": 29600000, "next": "Fri, Dec. 18"},
- "lotto": {"adv": "$5.15 million", "cash": 2317500, "next": "Thu, Dec. 17"},
- "asOf": "Dec. 17, 2026"
+ "ldl": {
+  "cash": 1150000.0,
+  "jackpot": "$1.15 million",
+  "sinceWon": "Dec. 6",
+  "jackpotSub": "Advertised for the Dec. 18 midday draw; last won Dec. 6",
+  "source": "Draw history: Illinois Lottery results, 1,516 drawings from Nov. 20, 2024 to the Dec. 17, 2026 evening draw (the 1-to-45 format; formerly Little Lotto)."
+ },
+ "pb": {
+  "adv": 60000000.0,
+  "cash": 25700000.0,
+  "jackpot": "$60 million",
+  "jackpotSub": "Estimate for Sat, Dec. 19 (cash $25.7 million)",
+  "source": "Draw history: New York State open data and Lottery USA (Powerball winning numbers), 1,447 drawings from Oct. 7, 2015, when the current 69 and 26 ball format began, to Dec. 16, 2026."
+ },
+ "mm": {
+  "adv": "$70 million",
+  "advNum": 70000000.0,
+  "cash": 29600000.0,
+  "next": "Fri, Dec. 18"
+ },
+ "lotto": {
+  "adv": "$5.3 million",
+  "cash": 2385000,
+  "next": "Sat, Dec. 19"
+ },
+ "asOf": "Dec. 18, 2026",
+ "updated": "2026-12-18T09:20-06:00",
+ "log": [
+  "Lucky Day midday draws: lotteryusa.com (10 rows read)",
+  "Lucky Day evening draws: lotteryusa.com (10 rows read)",
+  "Powerball draws: data.ny.gov (1 rows since 2026-12-16)",
+  "Powerball draws: lotteryusa.com (0 rows read)",
+  "illinoislottery.com not readable (HTTPError)",
+  "Lucky Day jackpot: lotteryusa.com (midday-lucky-day-lotto)",
+  "Powerball jackpot: lotteryusa.com",
+  "Mega Millions jackpot: lotteryusa.com",
+  "Illinois Lotto jackpot: lotteryusa.com"
+ ]
 }
