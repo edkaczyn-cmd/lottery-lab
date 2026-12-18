@@ -164,29 +164,40 @@ def following(key, sched):
 
 
 def merge(sources, label):
-    """Combine draws from several sites; a draw the sites disagree on is held back."""
+    """Combine draws from several sites: key -> (numbers, how many sites agree). Disagreements are held back."""
     combined, conflicts = {}, set()
     for _, rows in sources:
         for k, nums in rows.items():
-            if k in combined and combined[k] != nums:
+            if k in combined and combined[k][0] != nums:
                 conflicts.add(k)
-            combined.setdefault(k, nums)
+            n = combined.get(k, (nums, 0))[1]
+            combined[k] = (combined.get(k, (nums, 0))[0], n + 1)
     for k in sorted(conflicts):
         LOG.append(f"{label}: sources disagree on {k}; holding it until they match")
         del combined[k]
     return combined
 
 
+def slot_time(key):
+    d = kdate(key)
+    hm = {"m": (12, 40), "e": (21, 22)}.get(key[6:7])
+    return datetime(d.year, d.month, d.day, *hm) if hm else datetime(d.year, d.month, d.day, 22, 0)
+
+
 def append_new(path, found, label, check, sched, now):
     """Add the draws that come next on file, in order; stop at the first one no source has yet."""
     have = read_draws(path)
     last = max(have, key=order)
-    for key in sorted(k for k in found if k in have and found[k] != have[k]):
-        LOG.append(f"{label}: {key} on file as {have[key]} but a source shows {found[key]}; kept the file")
+    for key in sorted(k for k in found if k in have and found[k][0] != have[k]):
+        LOG.append(f"{label}: {key} on file as {have[key]} but a source shows {found[key][0]}; kept the file")
     new, slot = [], following(last, sched)
-    while slot in found:
-        if not check(found[slot]):
-            LOG.append(f"{label}: {slot} {found[slot]} failed the checks; stopped there")
+    while slot in found and slot_time(slot) <= now:
+        nums, agree = found[slot]
+        if not check(nums):
+            LOG.append(f"{label}: {slot} {nums} failed the checks; stopped there")
+            break
+        if agree < 2 and slot_time(slot) > now - timedelta(hours=24):
+            LOG.append(f"{label}: {slot} seen on one site only so far; adding it once a second site agrees or after 24 hours")
             break
         new.append(slot)
         slot = following(slot, sched)
@@ -200,7 +211,7 @@ def append_new(path, found, label, check, sched, now):
             if body and not body.endswith("\n"):
                 f.write("\n")
             for key in new:
-                f.write(key + " " + " ".join(f"{n:02d}" for n in found[key]) + "\n")
+                f.write(key + " " + " ".join(f"{n:02d}" for n in found[key][0]) + "\n")
     return len(new)
 
 
@@ -286,7 +297,7 @@ def powerball_draws(last_day):
         LOG.append(f"Powerball draws: lotteryusa.com not readable ({err(e)})")
     try:
         for d, block in lotterynet_days("https://www.lottery.net/powerball/numbers"):
-            m = re.match(r"\s*((?:\d{1,2}\s+){5}\d{1,2})(?![\d,:])", block)
+            m = re.match(r"\D{0,40}?((?:\d{1,2}\s+){5}\d{1,2})(?![\d,:])", block)   # skips a "Draw Payouts" link
             if m:
                 net[key_of(d)] = [int(x) for x in m.group(1).split()]
         LOG.append(f"Powerball draws: lottery.net ({len(net)} rows)")

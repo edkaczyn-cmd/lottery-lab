@@ -5,9 +5,9 @@ on:
     - cron: "43 12 * * *"   # 6:43 am Central, picks up the official Powerball numbers posted overnight
     - cron: "43 19 * * *"   # 1:43 pm Central, after the Lucky Day midday draw
   workflow_dispatch:         # the "Run workflow" button: refresh now
-  push:                      # redeploy when the page or updater changes
+  push:                      # redeploy when the page or updaters change
     branches: [main]
-    paths: ["lab/index.html", "update_lab.py", "update_scratch.py"]
+    paths: ["lab/index.html", "update_lab.py", "update_scratch.py", ".github/workflows/refresh-lab.yml"]
 permissions:
   contents: write
   pages: write
@@ -18,17 +18,19 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    outputs:
+      problems: ${{ steps.check.outputs.problems }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: main          # always start from the newest data, even on a run started by an older push
       - name: Add new draws and current jackpots
+        id: draws
+        continue-on-error: true   # a problem here still lets the scratch-offs refresh and the page publish
         run: python3 update_lab.py
       - name: Refresh scratch-off prizes (Lottery Valley)
-        continue-on-error: true   # if this site can't be read, the rest still publishes
+        id: scratch
+        continue-on-error: true
         run: python3 update_scratch.py
       - name: Save the new data to the repository
         run: |
@@ -39,9 +41,24 @@ jobs:
           git commit -m "Refresh draws and jackpots $(TZ=America/Chicago date '+%b %-d %-I:%M %p') CT"
           git pull --rebase origin main   # in case another change landed while this ran
           git push origin HEAD:main
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
           path: lab
+      - id: check
+        run: echo "problems=${{ steps.draws.outcome != 'success' || steps.scratch.outcome != 'success' }}" >> "$GITHUB_OUTPUT"
+
+  deploy:                    # a separate job, as GitHub recommends: the page artifact is reliably visible by then
+    needs: refresh
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@v5
       - id: deploy
         uses: actions/deploy-pages@v4
+      - name: Flag a refresh problem
+        if: needs.refresh.outputs.problems == 'true'
+        run: |
+          echo "::error::A refresh step failed; the page was published with the last good data. See the refresh job's log."
+          exit 1
