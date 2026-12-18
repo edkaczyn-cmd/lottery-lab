@@ -9,26 +9,29 @@
    "key": "261206e",
    "when": "Dec. 6, 2026",
    "sub": "Sunday evening draw (7 19 25 32 44): 2 tickets split it, $375,000 each, one sold in West Dundee and one online"
-  }
+  },
+  "checkedAt": "2026-12-18T09:56"
  },
  "pb": {
   "adv": 60000000.0,
   "cash": 25700000.0,
   "jackpot": "$60 million",
   "jackpotSub": "Estimate for Sat, Dec. 19 (cash $25.7 million)",
-  "source": "Draw history: New York State open data and Lottery USA (Powerball winning numbers), 1,447 drawings from Oct. 7, 2015, when the current 69 and 26 ball format began, to Dec. 16, 2026.",
+  "source": "Draw history: New York State open data, Lottery USA and Lottery.net (Powerball winning numbers), 1,447 drawings from Oct. 7, 2015, when the current 69 and 26 ball format began, to Dec. 16, 2026.",
   "last": {
    "key": "261209",
    "when": "Dec. 9, 2026",
    "sub": "Wednesday: won in Oregon on an advertised jackpot of about $128 million (11 19 46 47 60, Powerball 5)"
-  }
+  },
+  "checkedAt": "2026-12-18T09:56"
  },
  "mm": {
   "adv": "$70 million",
   "advNum": 70000000.0,
   "cash": 29600000.0,
   "next": "Fri, Dec. 18",
-  "last": "Mega Millions' last jackpot was won Dec. 8 in Wood River, Ill. ($783 million)."
+  "last": "Mega Millions' last jackpot was won Dec. 8 in Wood River, Ill. ($783 million).",
+  "checkedAt": "2026-12-18T09:56"
  },
  "lotto": {
   "adv": "$5.3 million",
@@ -36,16 +39,18 @@
   "next": "Sat, Dec. 19"
  },
  "asOf": "Dec. 18, 2026",
- "updated": "2026-12-18T09:38-06:00",
+ "updated": "2026-12-18T09:56-06:00",
  "log": [
-  "Lucky Day midday draws: lotteryusa.com (10 rows read)",
-  "Lucky Day evening draws: lotteryusa.com (10 rows read)",
-  "Powerball draws: data.ny.gov (1 rows since 2026-12-16)",
-  "Powerball draws: lotteryusa.com (0 rows read)",
-  "illinoislottery.com not readable (HTTPError)",
-  "lotteryusa.com midday-lucky-day-lotto not readable (HTTPError)",
+  "Lucky Day midday draws: lotteryusa.com (10 rows)",
+  "Lucky Day evening draws: lotteryusa.com (10 rows)",
+  "Lucky Day draws: lottery.net (30 days)",
+  "Powerball draws: data.ny.gov (1 since 2026-12-16)",
+  "Powerball draws: lotteryusa.com (0 rows)",
+  "Powerball draws: lottery.net (0 rows)",
+  "illinoislottery.com not readable (HTTPError 403)",
+  "Lucky Day jackpot: lotteryusa.com (midday-lucky-day-lotto)",
   "Powerball jackpot: lotteryusa.com",
-  "Mega Millions jackpot: not readable (HTTPError)",
-  "Illinois Lotto jackpot: not readable (HTTPError)"
+  "Mega Millions jackpot: lotteryusa.com",
+  "Illinois Lotto jackpot: lotteryusa.com"
  ]
 }
