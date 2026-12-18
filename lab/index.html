@@ -466,6 +466,13 @@ const SIM = { ldl: { median: 1.19, p95: 2.60, frac2: 0.165 }, pb: { median: 1.32
 const S = { game: 'ldl', model: 'ml', hw: 50, style: 'balanced', seed: 1, tax: 40, sc: 'all', val: { ldl: {}, pb: {} } };
 const RAW = {}, RES = {};
 // filled from data/live.json, which a nightly GitHub workflow rewrites
+const SCX = { source: 'the Illinois Lottery’s unclaimed-prize list', asOf: 'Dec. 17, 2026', updated: '', latest: '' };
+function applyScratch(X) {
+  if (!X || !Array.isArray(X.games) || X.games.length < 20 || typeof SC === 'undefined') return;
+  SC.splice(0, SC.length, ...X.games);
+  SCX.asOf = X.asOf || SCX.asOf; SCX.updated = X.updated || ''; SCX.latest = X.games.reduce((m, g) => g.asOf > m ? g.asOf : m, '');
+  if (X.source && X.updated) SCX.source = X.source.replace(/^Lottery Valley/, 'Lottery Valley');
+}
 const LIVE = { asOf: 'Dec. 17, 2026', mmLast: "Mega Millions' last jackpot was won Dec. 8 in Wood River, Ill. ($783 million).", note: '' };
 function applyLive(L) {
   if (!L) return;
@@ -708,8 +715,8 @@ function renderScratch() {
   const dead = all.filter(g => g.topU === 0), best = all.filter(g => g.topU > 0 && g.now != null).sort((a, b) => b.now - a.now)[0];
   $('scHead').textContent = (best ? `Best right now: ${best.n} ($${best.p}), paying back about ${Math.round(best.now * 100)}¢ per $1. ` : '') + `${dead.length} of ${all.length} games on sale ${dead.length === 1 ? 'has' : 'have'} no top prize left.`;
   $('scTbl').innerHTML = `<thead><tr><th class="l">Game</th><th>Price</th><th>Top prize</th><th>Top prizes left</th><th>Back per $1 now</th><th>At launch</th><th>Tickets printed (est.)</th><th>Tickets left (est.)</th><th>Weeks on sale</th></tr></thead><tbody>` +
-    rows.map(g => `<tr class="${g.topU === 0 ? 'dead' : ''}"><td class="l">${esc(g.n)}${g.topU === 0 ? ' <span class="tag hi">No top prize left</span>' : ''}<div class="small muted">Game ${esc(g.g)}</div></td><td>$${g.p}</td><td>${g.topV >= 1e6 ? money(g.topV) : '$' + comma(g.topV)}</td><td>${g.topU} of ${g.topT}</td><td><strong>${g.now == null ? '—' : Math.round(g.now * 100) + '¢'}</strong>${g.est ? '<div class="small muted">odds from earlier run</div>' : ''}</td><td>${g.launch == null ? '—' : Math.round(g.launch * 100) + '¢'}</td><td>${g.printed == null ? '—' : tix(g.printed)}</td><td>${g.leftN == null ? '' : '<strong>' + tix(g.leftN) + '</strong>'}<div class="small muted">${Math.round(g.left * 100)}% of the print run</div></td><td>${g.wk}</td></tr>`).join('') + '</tbody>';
-  $('scCap').textContent = 'From the Illinois Lottery’s unclaimed-prize list and each game’s printed overall odds, as of Dec. 17, 2026. "Back per $1 now" spreads the prizes still unclaimed over the tickets estimated to be unsold, using the lowest prize (cashed fastest) to estimate how many tickets are left. "Tickets printed" is every prize in the game times its overall odds (1 in 3.37 means about 3.37 tickets per winner); "Tickets left" applies the share of smallest prizes still unclaimed to that print run. The lottery doesn\u2019t publish either number, so treat them as close estimates. Unclaimed prizes include winning tickets already sold but not cashed yet, so real values run a little lower, especially for older games. A dash means the game\u2019s printed odds weren\u2019t listed on the lottery\u2019s site. Games are sorted with top prizes left first.';
+    rows.map(g => `<tr class="${g.topU === 0 ? 'dead' : ''}"><td class="l">${esc(g.n)}${g.topU === 0 ? ' <span class="tag hi">No top prize left</span>' : ''}<div class="small muted">Game ${esc(g.g)}${g.asOf && SCX.latest && g.asOf < SCX.latest ? ' · figures from ' + nice(g.asOf) : ''}</div></td><td>$${g.p}</td><td>${g.topV >= 1e6 ? money(g.topV) : '$' + comma(g.topV)}</td><td>${g.topU} of ${g.topT}</td><td><strong>${g.now == null ? '—' : Math.round(g.now * 100) + '¢'}</strong>${g.est ? '<div class="small muted">odds from earlier run</div>' : ''}</td><td>${g.launch == null ? '—' : Math.round(g.launch * 100) + '¢'}</td><td>${g.printed == null ? '—' : tix(g.printed)}</td><td>${g.leftN == null ? '' : '<strong>' + tix(g.leftN) + '</strong>'}<div class="small muted">${Math.round(g.left * 100)}% of the print run</div></td><td>${g.wk}</td></tr>`).join('') + '</tbody>';
+  $('scCap').textContent = 'From ' + SCX.source + ' and each game’s printed overall odds, as of ' + SCX.asOf + '. ' + (SCX.updated ? 'Refreshed nightly; games marked with an older date couldn’t be refreshed. ' : '') + '"Back per $1 now" spreads the prizes still unclaimed over the tickets estimated to be unsold, using the lowest prize (cashed fastest) to estimate how many tickets are left. "Tickets printed" is every prize in the game times its overall odds (1 in 3.37 means about 3.37 tickets per winner); "Tickets left" applies the share of smallest prizes still unclaimed to that print run. The lottery doesn\u2019t publish either number, so treat them as close estimates. Unclaimed prizes include winning tickets already sold but not cashed yet, so real values run a little lower, especially for older games. A dash means the game\u2019s printed odds weren\u2019t listed on the lottery\u2019s site. Games are sorted with top prizes left first.';
 }
 
 function renderForecast() {
@@ -921,8 +928,10 @@ $('clearBtn').addEventListener('click', () => { store.set('lottolab-extra-' + S.
     const st = store.get('lottolab-style'); if (['model', 'balanced', 'crowd'].includes(st)) S.style = st;
     const hw = +store.get('lottolab-hw'); if (hw >= 10 && hw <= 300) { S.hw = hw; $('hw').value = hw; $('hwOut').textContent = hw; }
     const live = fetch('data/live.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    const scratch = fetch('data/scratch.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
     const [a, b] = await Promise.all([INFO.ldl.file, INFO.pb.file].map(f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(f); return r.text(); })));
     applyLive(await live);
+    applyScratch(await scratch);
     RAW.ldl = a.trim(); RAW.pb = b.trim();
     compute('ldl'); compute('pb');
     const g = location.hash === '#powerball' ? 'pb' : location.hash === '#lucky-day' ? 'ldl' : (store.get('lottolab-game') === 'pb' ? 'pb' : 'ldl');

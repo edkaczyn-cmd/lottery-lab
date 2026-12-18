@@ -10,6 +10,9 @@ The lab page (in `lab/`) is published with GitHub Pages and refreshed every nigh
 
 To refresh right away: **Actions → Refresh lottery lab → Run workflow**.
 
+- `update_scratch.py` refreshes scratch-off prize counts into `lab/data/scratch.json`.
+
 Sources: Lottery USA (Lucky Day draws, jackpots), New York State open data (Powerball
-draws), Powerball.com and the Illinois Lottery when they can be reached. Scratch-off
-figures are not refreshed automatically.
+draws), Powerball.com and the Illinois Lottery when they can be reached, and Lottery
+Valley's Illinois scratch-off pages (which republish the Illinois Lottery's prize
+reports). Games Lottery Valley doesn't list keep their last figures, marked with their date.
