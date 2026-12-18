@@ -39,18 +39,20 @@
   "next": "Sat, Dec. 19"
  },
  "asOf": "Dec. 18, 2026",
- "updated": "2026-12-18T10:05-06:00",
+ "updated": "2026-12-18T17:05-06:00",
  "log": [
-  "Lucky Day midday draws: lotteryusa.com (10 rows)",
-  "Lucky Day evening draws: lotteryusa.com (10 rows)",
-  "Lucky Day draws: lottery.net (30 days)",
+  "Lucky Day midday draws: lotteryusa.com not readable (HTTPError 403)",
+  "Lucky Day evening draws: lotteryusa.com not readable (HTTPError 403)",
+  "Lucky Day draws: lottery.net not readable (URLError)",
+  "Lucky Day: waiting for the 261218m draw",
   "Powerball draws: data.ny.gov (1 since 2026-12-16)",
-  "Powerball draws: lotteryusa.com (0 rows)",
-  "Powerball draws: lottery.net (13 rows)",
+  "Powerball draws: lotteryusa.com not readable (HTTPError 403)",
+  "Powerball draws: lottery.net not readable (URLError)",
   "illinoislottery.com not readable (HTTPError 403)",
-  "Lucky Day jackpot: lotteryusa.com (midday-lucky-day-lotto)",
-  "Powerball jackpot: lotteryusa.com",
-  "Mega Millions jackpot: lotteryusa.com",
-  "Illinois Lotto jackpot: lotteryusa.com"
+  "Lucky Day jackpot: lotteryusa.com lucky-day-lotto-evening not readable (HTTPError 403)",
+  "Lucky Day jackpot: lotteryusa.com midday-lucky-day-lotto not readable (HTTPError 403)",
+  "Powerball jackpot: not readable (HTTPError 403)",
+  "Mega Millions jackpot: not readable (HTTPError 403)",
+  "Illinois Lotto jackpot: not readable (HTTPError 403)"
  ]
 }
