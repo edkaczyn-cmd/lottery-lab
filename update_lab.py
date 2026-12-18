@@ -4,11 +4,15 @@ Adds any new Lucky Day Lotto and Powerball draws to lab/data/*.txt and writes th
 current jackpots to lab/data/live.json, which the page reads when it loads.
 Runs on GitHub Actions; Python standard library only.
 
-Safety rules: it only ever ADDS draws newer than the last one on file, checks every
-draw (right count of numbers, in range, no repeats), never rewrites history, and
-keeps the previous jackpot figures if a site can't be read.
+Safety rules:
+- Draws: only ever ADDS draws newer than the last one on file, in order, with no gaps
+  (it stops at the first missing draw and waits for it). Every draw is checked (count,
+  range, no repeats), and the sites are compared; if they disagree, that draw waits.
+- Jackpots: keeps the previous figures if a site can't be read. A jackpot win is pinned
+  to the draw where the jackpot reset (from Lottery USA's per-draw jackpots), or else to
+  the scheduled draw(s) since the last good read.
 """
-import json, os, re, sys, urllib.request
+import html as htmlmod, json, os, re, sys, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone, date
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -19,6 +23,12 @@ LOG = []
 MON = ["Jan.", "Feb.", "March", "April", "May", "June", "July", "Aug.", "Sept.", "Oct.", "Nov.", "Dec."]
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 MON3 = {m: i + 1 for i, m in enumerate(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"])}
+
+# Draw schedules, US Central: (weekdays, hour, minute, tag). 0 = Monday.
+LDL_SCHED = [(range(7), 12, 40, "m"), (range(7), 21, 22, "e")]
+PB_SCHED = [((0, 2, 5), 21, 59, "")]
+MM_SCHED = [((1, 4), 22, 0, "")]
+LOTTO_SCHED = [((0, 3, 5), 21, 22, "")]
 
 
 # ---------- small helpers ----------
@@ -34,15 +44,29 @@ def central_now():
         return utc.astimezone(timezone(timedelta(hours=-5 if start <= utc < end else -6)))
 
 
-def get(url):
-    req = urllib.request.Request(url, headers=UA)
-    with urllib.request.urlopen(req, timeout=40) as r:
-        return r.read().decode("utf-8", "replace")
+def get(url, tries=2):
+    """One retry, after a pause, for rate limits, server errors and timeouts; a 403 or 404 is final."""
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers=UA)
+            with urllib.request.urlopen(req, timeout=40) as r:
+                return r.read().decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or i + 1 == tries:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError):
+            if i + 1 == tries:
+                raise
+        time.sleep(10)
 
 
-def text(html):
-    html = re.sub(r"(?is)<(script|style).*?</\1>", " ", html)
-    return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", html))
+def err(e):
+    return f"{type(e).__name__} {getattr(e, 'code', '')}".strip()
+
+
+def text(page):
+    page = re.sub(r"(?is)<(script|style)\b.*?</\1>", " ", page).replace("<!-- -->", "")
+    return re.sub(r"\s+", " ", htmlmod.unescape(re.sub(r"<[^>]+>", " ", page)))
 
 
 def dollars(s):
@@ -55,10 +79,9 @@ def dollars(s):
 
 def money(x):
     if x >= 1e9:
-        return f"${x / 1e9:.2f} billion".replace(".00 ", " ")
+        return f"${x / 1e9:.2f}".rstrip("0").rstrip(".") + " billion"
     if x >= 1e6:
-        s = f"{x / 1e6:.2f}".rstrip("0").rstrip(".")
-        return f"${s} million"
+        return f"${x / 1e6:.2f}".rstrip("0").rstrip(".") + " million"
     return f"${x:,.0f}"
 
 
@@ -81,6 +104,28 @@ def next_est(url):
     return (dollars(j.group(1)) if j else None, dollars(c.group(1)) if c else None)
 
 
+# ---------- schedules ----------
+def slots_between(t0, t1, sched):
+    """Scheduled draws (naive Central datetime, tag) after t0 and at or before t1."""
+    out, d = [], t0.date()
+    while d <= t1.date():
+        for days, h, mi, tag in sched:
+            s = datetime(d.year, d.month, d.day, h, mi)
+            if d.weekday() in days and t0 < s <= t1:
+                out.append((s, tag))
+        d += timedelta(days=1)
+    return sorted(out)
+
+
+def last_slot(now, sched):
+    s = slots_between(now - timedelta(days=8), now, sched)
+    return s[-1] if s else None
+
+
+def next_slot(now, sched):
+    return slots_between(now, now + timedelta(days=8), sched)[0]
+
+
 # ---------- draw files ----------
 def read_draws(path):
     rows = {}
@@ -98,32 +143,6 @@ def valid(nums, white_max, k, extra_max=None):
     return extra_max is None or 1 <= nums[k] <= extra_max
 
 
-def append_new(path, found, label, check):
-    """Add draws newer than the last line on file. Returns how many were added."""
-    have = read_draws(path)
-    last = max(have, key=order)
-    new = {}
-    for key, nums in found.items():
-        if key in have:
-            if have[key] != nums:
-                LOG.append(f"{label}: {key} on file as {have[key]} but source shows {nums}; kept the file")
-            continue
-        if order(key) <= order(last):
-            continue       # never insert into the past
-        if not check(nums):
-            LOG.append(f"{label}: skipped {key} {nums} (failed checks)")
-            continue
-        new[key] = nums
-    if new:
-        body = open(path, encoding="utf-8").read()
-        with open(path, "a", encoding="utf-8") as f:
-            if body and not body.endswith("\n"):
-                f.write("\n")
-            for key in sorted(new, key=order):
-                f.write(key + " " + " ".join(f"{n:02d}" for n in new[key]) + "\n")
-    return len(new)
-
-
 def order(key):     # 'YYMMDDm' midday before 'YYMMDDe' evening
     return key[:6] + {"m": "1", "e": "2"}.get(key[6:7], "")
 
@@ -132,106 +151,179 @@ def key_of(d, tag=""):
     return d.strftime("%y%m%d") + tag
 
 
-DATE_RE = r"(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+([A-Z][a-z]{2})[a-z]*\.?\s+(\d{1,2}),\s+(\d{4})"
+def kdate(k):
+    return datetime.strptime(k[:6], "%y%m%d").date()
+
+
+def following(key, sched):
+    """Key of the scheduled draw right after this one."""
+    d = kdate(key)
+    hm = {"m": (12, 40), "e": (21, 22)}.get(key[6:7], (23, 59))
+    s, tag = next_slot(datetime(d.year, d.month, d.day, *hm), sched)
+    return key_of(s.date(), tag)
+
+
+def merge(sources, label):
+    """Combine draws from several sites; a draw the sites disagree on is held back."""
+    combined, conflicts = {}, set()
+    for _, rows in sources:
+        for k, nums in rows.items():
+            if k in combined and combined[k] != nums:
+                conflicts.add(k)
+            combined.setdefault(k, nums)
+    for k in sorted(conflicts):
+        LOG.append(f"{label}: sources disagree on {k}; holding it until they match")
+        del combined[k]
+    return combined
+
+
+def append_new(path, found, label, check, sched, now):
+    """Add the draws that come next on file, in order; stop at the first one no source has yet."""
+    have = read_draws(path)
+    last = max(have, key=order)
+    for key in sorted(k for k in found if k in have and found[k] != have[k]):
+        LOG.append(f"{label}: {key} on file as {have[key]} but a source shows {found[key]}; kept the file")
+    new, slot = [], following(last, sched)
+    while slot in found:
+        if not check(found[slot]):
+            LOG.append(f"{label}: {slot} {found[slot]} failed the checks; stopped there")
+            break
+        new.append(slot)
+        slot = following(slot, sched)
+    due = last_slot(now - timedelta(minutes=30), sched)       # results take a little while to post
+    if due and order(key_of(due[0].date(), due[1])) >= order(slot):
+        later = [k for k in found if order(k) > order(slot)]
+        LOG.append(f"{label}: waiting for the {slot} draw" + (f"; {len(later)} later draw(s) held until it arrives" if later else ""))
+    if new:
+        body = open(path, encoding="utf-8").read()
+        with open(path, "a", encoding="utf-8") as f:
+            if body and not body.endswith("\n"):
+                f.write("\n")
+            for key in new:
+                f.write(key + " " + " ".join(f"{n:02d}" for n in found[key]) + "\n")
+    return len(new)
+
+
+DATE_RE = (r"(?:Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday),?\s+"
+           r"(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+(\d{1,2}),\s+(\d{4})")
 
 
 def lotteryusa_rows(url, count):
-    """Result rows on a Lottery USA page: a weekday date followed by the drawn numbers."""
+    """Result rows on a Lottery USA page: a weekday date, the drawn numbers, then (sometimes) that draw's jackpot."""
     t = text(get(url))
     rows = {}
-    for m in re.finditer(DATE_RE + r"((?:\s+\d{1,2}){%d})" % count, t):
-        mon = MON3.get(m.group(1))
-        if not mon:
-            continue
-        d = date(int(m.group(3)), mon, int(m.group(2)))
-        rows[d] = [int(x) for x in m.group(4).split()]
+    for m in re.finditer(DATE_RE + r"((?:\s+\d{1,2}){%d})(?![\d,])(?:\s+Est\.? jackpot:?\s*%s)?" % (count, AMT), t):
+        d = date(int(m.group(3)), MON3[m.group(1)], int(m.group(2)))
+        rows[d] = ([int(x) for x in m.group(4).split()], dollars(m.group(5)) if m.group(5) else None)
     return rows
+
+
+def lotterynet_days(url):
+    """Lottery.net pages: blocks that each start with a weekday date."""
+    t = text(get(url))
+    marks = list(re.finditer(DATE_RE, t))
+    for i, m in enumerate(marks):
+        block = t[m.end(): marks[i + 1].start() if i + 1 < len(marks) else len(t)]
+        yield date(int(m.group(3)), MON3[m.group(1)], int(m.group(2))), block
 
 
 # ---------- Lucky Day Lotto ----------
 LDL_PAGES = {"m": "midday-lucky-day-lotto", "e": "lucky-day-lotto-evening"}
+NUM5 = r"((?:\d{1,2}\s+){4}\d{1,2})(?![\d,:])"
 
 
-def lucky_day_draws():
-    found = {}
-    last = max(read_draws(LDL_FILE), key=order)
-    last_day = datetime.strptime(last[:6], "%y%m%d").date()
+def lucky_day_draws(last_day):
+    usa, net, jackpots = {}, {}, {}
     for tag, page in LDL_PAGES.items():
         base = f"https://www.lotteryusa.com/illinois/{page}/"
+        word = "midday" if tag == "m" else "evening"
         try:
             rows = lotteryusa_rows(base, 5)
-            # the game page shows about two weeks; reach for the year archive if we've fallen further behind
-            if rows and min(rows) > last_day:
+            if rows and min(rows) > last_day:      # fallen behind the ~2 weeks on the game page
                 rows.update(lotteryusa_rows(base + "year", 5))
-            for d, nums in rows.items():
-                found[key_of(d, tag)] = nums
-            LOG.append(f"Lucky Day {'midday' if tag == 'm' else 'evening'} draws: lotteryusa.com ({len(rows)} rows read)")
+            for d, (nums, jp) in rows.items():
+                usa[key_of(d, tag)] = nums
+                if jp:
+                    jackpots[key_of(d, tag)] = jp
+            LOG.append(f"Lucky Day {word} draws: lotteryusa.com ({len(rows)} rows)")
         except Exception as e:  # noqa: BLE001
-            LOG.append(f"Lucky Day {'midday' if tag == 'm' else 'evening'} draws: lotteryusa.com not readable ({type(e).__name__})")
-    return found
+            LOG.append(f"Lucky Day {word} draws: lotteryusa.com not readable ({err(e)})")
+    urls = ["https://www.lottery.net/illinois/lucky-day-lotto-evening/numbers"]
+    for url in urls:
+        try:
+            days = list(lotterynet_days(url))
+            for d, block in days:
+                for tag, word in (("m", "Midday"), ("e", "Evening")):
+                    m = re.search(word + r"\s+(?:\d{1,2}:\d{2}\s*[AP]M\s+)?" + NUM5, block)
+                    if m:
+                        net[key_of(d, tag)] = [int(x) for x in m.group(1).split()]
+            LOG.append(f"Lucky Day draws: lottery.net ({len(days)} days)")
+            if days and len(urls) == 1 and min(d for d, _ in days) > last_day:
+                urls.append(f"{urls[0]}/{last_day.year}")
+        except Exception as e:  # noqa: BLE001
+            LOG.append(f"Lucky Day draws: lottery.net not readable ({err(e)})")
+    return merge([("lotteryusa", usa), ("lottery.net", net)], "Lucky Day"), jackpots
 
 
 # ---------- Powerball ----------
-def powerball_draws():
-    found = {}
-    last = max(read_draws(PB_FILE), key=order)
-    since = datetime.strptime(last[:6], "%y%m%d").strftime("%Y-%m-%d")
+def powerball_draws(last_day):
+    ny, usa, net = {}, {}, {}
+    since = last_day.strftime("%Y-%m-%d")
     try:   # New York State open data: the official winning numbers, usually posted the morning after
         url = ("https://data.ny.gov/resource/d6yy-54nr.json?$select=draw_date,winning_numbers"
                f"&$where=draw_date%3E%3D%27{since}%27&$order=draw_date&$limit=500")
         for r in json.loads(get(url)):
             d = datetime.strptime(r["draw_date"][:10], "%Y-%m-%d").date()
-            found[key_of(d)] = [int(x) for x in r["winning_numbers"].split()]
-        LOG.append(f"Powerball draws: data.ny.gov ({len(found)} rows since {since})")
+            ny[key_of(d)] = [int(x) for x in r["winning_numbers"].split()]
+        LOG.append(f"Powerball draws: data.ny.gov ({len(ny)} since {since})")
     except Exception as e:  # noqa: BLE001
-        LOG.append(f"Powerball draws: data.ny.gov not readable ({type(e).__name__})")
-    try:   # Lottery USA fills in last night's draw before New York posts it
-        rows = lotteryusa_rows("https://www.lotteryusa.com/powerball/", 6)
-        for d, nums in rows.items():
-            found.setdefault(key_of(d), nums)
-        LOG.append(f"Powerball draws: lotteryusa.com ({len(rows)} rows read)")
+        LOG.append(f"Powerball draws: data.ny.gov not readable ({err(e)})")
+    try:
+        for d, (nums, _) in lotteryusa_rows("https://www.lotteryusa.com/powerball/", 6).items():
+            usa[key_of(d)] = nums
+        LOG.append(f"Powerball draws: lotteryusa.com ({len(usa)} rows)")
     except Exception as e:  # noqa: BLE001
-        LOG.append(f"Powerball draws: lotteryusa.com not readable ({type(e).__name__})")
-    return found
+        LOG.append(f"Powerball draws: lotteryusa.com not readable ({err(e)})")
+    try:
+        for d, block in lotterynet_days("https://www.lottery.net/powerball/numbers"):
+            m = re.match(r"\s*((?:\d{1,2}\s+){5}\d{1,2})(?![\d,:])", block)
+            if m:
+                net[key_of(d)] = [int(x) for x in m.group(1).split()]
+        LOG.append(f"Powerball draws: lottery.net ({len(net)} rows)")
+    except Exception as e:  # noqa: BLE001
+        LOG.append(f"Powerball draws: lottery.net not readable ({err(e)})")
+    return merge([("data.ny.gov", ny), ("lotteryusa", usa), ("lottery.net", net)], "Powerball")
 
 
 # ---------- jackpots ----------
-def next_weekday(now, weekdays, hour, minute):
-    """Next draw on one of `weekdays` (0 = Monday) at hour:minute Central, today included if not yet drawn."""
-    for i in range(8):
-        d = (now + timedelta(days=i)).date()
-        if d.weekday() in weekdays and (i > 0 or (now.hour, now.minute) < (hour, minute)):
-            return d
-    return now.date()
-
-
 def ldl_jackpot(evening):
+    """Returns (jackpot, exact): exact is False when only the other draw's page answered."""
     try:
         t = text(get("https://www.illinoislottery.com/dbg/results/luckydaylotto"))
         m = re.search(r"JACKPOT IS CURRENTLY\s*(\$[\d,]+)", t, re.I)
         if m:
             LOG.append("Lucky Day jackpot: illinoislottery.com")
-            return dollars(m.group(1))
+            return dollars(m.group(1)), True
     except Exception as e:  # noqa: BLE001  (the Illinois site often blocks cloud servers)
-        LOG.append(f"illinoislottery.com not readable ({type(e).__name__})")
+        LOG.append(f"illinoislottery.com not readable ({err(e)})")
     pages = [LDL_PAGES["e"], LDL_PAGES["m"]] if evening else [LDL_PAGES["m"], LDL_PAGES["e"]]
-    for p in pages:
+    for i, p in enumerate(pages):
         try:
             j = next_est(f"https://www.lotteryusa.com/illinois/{p}/")[0]
         except Exception as e:  # noqa: BLE001
-            LOG.append(f"lotteryusa.com {p} not readable ({type(e).__name__})")
+            LOG.append(f"Lucky Day jackpot: lotteryusa.com {p} not readable ({err(e)})")
             continue
         if j:
             LOG.append(f"Lucky Day jackpot: lotteryusa.com ({p})")
-            return j
-    return None
+            return j, i == 0
+    return None, False
 
 
 def safe(label, fn):
     try:
         return fn()
     except Exception as e:  # noqa: BLE001
-        LOG.append(f"{label}: not readable ({type(e).__name__})")
+        LOG.append(f"{label}: not readable ({err(e)})")
         return (None, None)
 
 
@@ -245,47 +337,92 @@ def powerball_jackpot():
             return dollars(j.group(1)), dollars(c.group(1))
     except Exception:  # noqa: BLE001
         pass
-    LOG.append("Powerball jackpot: lotteryusa.com")
-    return safe("Powerball jackpot", lambda: next_est("https://www.lotteryusa.com/powerball/"))
+    r = safe("Powerball jackpot", lambda: next_est("https://www.lotteryusa.com/powerball/"))
+    if r[0]:
+        LOG.append("Powerball jackpot: lotteryusa.com")
+    return r
 
 
-# ---------- main ----------
+# ---------- wins ----------
 def tag_word(k):
     return {"m": "midday", "e": "evening"}.get(k[6:7], "")
 
 
-def kdate(k):
-    return datetime.strptime(k[:6], "%y%m%d").date()
+def won_at(G, now, sched):
+    """Which draw a jackpot reset belongs to: the scheduled draw(s) since the last good read."""
+    prev = G.get("checkedAt")
+    t0 = datetime.fromisoformat(prev) if prev else now - timedelta(days=8)
+    slots = slots_between(t0, now, sched) or [last_slot(now, sched)]   # none: the source lagged, so the latest draw
+    keys = [key_of(s.date(), tag) for s, tag in slots]
+    return keys[-1], (keys if len(keys) > 1 else [])
 
 
+def label(k):
+    return nice(kdate(k)) + (" " + tag_word(k) if tag_word(k) else "")
+
+
+def record_win(G, key, maybe, draws):
+    old = G.get("last") or {}
+    if old.get("when"):
+        G["prior"] = f"Previous jackpot win: {old['when']}."
+    G["last"] = {"key": key, "when": nice(kdate(key), True), "maybe": maybe, "auto": True}
+    G["sinceWon"] = nice(kdate(key))
+    fill_win(G, draws)
+
+
+def fill_win(G, draws):
+    """Write the 'last won' line for wins this script found, adding the numbers once that draw is on file."""
+    L = G.get("last")
+    if not L or not L.get("auto"):
+        return              # a hand-written line (with winner details) stays as it is
+    if L.get("maybe"):
+        L["sub"] = f"Won in one of the draws from {label(L['maybe'][0])} to {label(L['maybe'][-1])}; winner details not posted here"
+        return
+    key, nums = L["key"], draws.get(L["key"])
+    shown = (" (" + " ".join(map(str, nums[:5])) + (f", Powerball {nums[5]}" if len(nums) == 6 else "") + ")") if nums else ""
+    L["sub"] = f"{DAYS[kdate(key).weekday()]}{' ' + tag_word(key) if tag_word(key) else ''} draw{shown}: jackpot won; winner details not posted here"
+
+
+# ---------- main ----------
 def main():
-    now = central_now()
+    now_aware = central_now()
+    now = now_aware.replace(tzinfo=None)
+    stamp = now.isoformat(timespec="minutes")
     live = json.load(open(LIVE_FILE, encoding="utf-8")) if os.path.exists(LIVE_FILE) else {}
 
-    n_ldl = append_new(LDL_FILE, lucky_day_draws(), "Lucky Day", lambda x: valid(x, 45, 5))
-    n_pb = append_new(PB_FILE, powerball_draws(), "Powerball", lambda x: valid(x, 69, 5, 26))
+    ldl_have, pb_have = read_draws(LDL_FILE), read_draws(PB_FILE)
+    found_ldl, row_jp = lucky_day_draws(kdate(max(ldl_have, key=order)))
+    n_ldl = append_new(LDL_FILE, found_ldl, "Lucky Day", lambda x: valid(x, 45, 5), LDL_SCHED, now)
+    n_pb = append_new(PB_FILE, powerball_draws(kdate(max(pb_have, key=order))), "Powerball",
+                      lambda x: valid(x, 69, 5, 26), PB_SCHED, now)
     ldl, pb = read_draws(LDL_FILE), read_draws(PB_FILE)
     ldl_last, pb_last = max(ldl, key=order), max(pb, key=order)
 
-    # the next Lucky Day draw follows the last one on file
-    evening_next = ldl_last.endswith("m")
-    next_ldl = kdate(ldl_last) + (timedelta(0) if evening_next else timedelta(days=1))
-    next_ldl_tag = "evening" if evening_next else "midday"
-
     # ----- Lucky Day jackpot
     L = live.setdefault("ldl", {})
-    j = ldl_jackpot(evening_next)
+    known = L.get("last", {}).get("key")
+    # Lottery USA lists each draw's jackpot: a draw was won if the next draw's jackpot is lower
+    seq = sorted(row_jp, key=order)
+    resets = [a for a, b in zip(seq, seq[1:]) if b == following(a, LDL_SCHED) and row_jp[b] < row_jp[a] - 25_000]
+    if resets and (not known or order(resets[-1]) > order(known)):
+        record_win(L, resets[-1], [], ldl)
+        known = resets[-1]
+        LOG.append(f"Lucky Day jackpot won in the {known} draw (from per-draw jackpots)")
+    nd, ntag = next_slot(now, LDL_SCHED)
+    j, exact = ldl_jackpot(ntag == "e")
     if j and 50_000 <= j <= 20_000_000:
         prev = L.get("cash")
-        if prev and j < prev - 100_000:        # it reset, so the last draw on file was won
-            nums = " ".join(str(n) for n in ldl[ldl_last])
-            L["last"] = {"when": nice(kdate(ldl_last), True),
-                         "sub": f"{DAYS[kdate(ldl_last).weekday()]} {tag_word(ldl_last)} draw ({nums}); winner details not posted here"}
-            L["sinceWon"] = nice(kdate(ldl_last))
-        L["cash"] = j
-        L["jackpot"] = money(j)
+        if exact and prev and j < prev - 25_000:     # reset to the starting jackpot: someone won
+            key, maybe = won_at(L, now, LDL_SCHED)
+            if known not in (maybe or [key]) and (not known or order(key) > order(known)):
+                record_win(L, key, maybe, ldl)
+                LOG.append(f"Lucky Day jackpot reset; win placed at {key}" + (" (one of several draws)" if maybe else ""))
+        L.update(cash=j, jackpot=money(j), checkedAt=stamp)
         since = L.get("sinceWon")
-        L["jackpotSub"] = f"Advertised for the {nice(next_ldl)} {next_ldl_tag} draw" + (f"; last won {since}" if since else "")
+        L["jackpotSub"] = f"Advertised for the {nice(nd)} {'evening' if ntag == 'e' else 'midday'} draw" + (f"; last won {since}" if since else "")
+    elif L.get("last", {}).get("auto") and L.get("jackpotSub"):     # a win found without a fresh jackpot read
+        L["jackpotSub"] = re.sub(r"; last won .*$", "", L["jackpotSub"]) + f"; last won {L['sinceWon']}"
+    fill_win(L, ldl)
     first = min(ldl, key=order)
     L["source"] = (f"Draw history: Illinois Lottery results, {len(ldl):,} drawings from {nice(kdate(first), True)} to the "
                    f"{nice(kdate(ldl_last), True)} {tag_word(ldl_last)} draw (the 1-to-45 format; formerly Little Lotto).")
@@ -295,15 +432,16 @@ def main():
     adv, cash = powerball_jackpot()
     if adv and cash and cash < adv:
         prev = P.get("adv")
-        if prev and adv < prev * 0.6:          # reset: the last draw on file was won
-            nums = " ".join(str(n) for n in pb[pb_last][:5])
-            P["last"] = {"when": nice(kdate(pb_last), True),
-                         "sub": f"{DAYS[kdate(pb_last).weekday()]}: jackpot won ({nums}, Powerball {pb[pb_last][5]}); winner details not posted here"}
-        nd = next_weekday(now, (0, 2, 5), 21, 59)
-        P.update(adv=adv, cash=cash, jackpot=money(adv),
-                 jackpotSub=f"Estimate for {short_day(nd)} (cash {money(cash)})")
+        if prev and adv < prev * 0.6:
+            key, maybe = won_at(P, now, PB_SCHED)
+            if order(key) > order(P.get("last", {}).get("key", "")):
+                record_win(P, key, maybe, pb)
+                LOG.append(f"Powerball jackpot reset; win placed at {key}")
+        P.update(adv=adv, cash=cash, jackpot=money(adv), checkedAt=stamp,
+                 jackpotSub=f"Estimate for {short_day(next_slot(now, PB_SCHED)[0])} (cash {money(cash)})")
+    fill_win(P, pb)
     first = min(pb, key=order)
-    P["source"] = (f"Draw history: New York State open data and Lottery USA (Powerball winning numbers), {len(pb):,} drawings from "
+    P["source"] = (f"Draw history: New York State open data, Lottery USA and Lottery.net (Powerball winning numbers), {len(pb):,} drawings from "
                    f"{nice(kdate(first), True)}, when the current 69 and 26 ball format began, to {nice(kdate(pb_last), True)}.")
 
     # ----- Mega Millions and Illinois Lotto (for the best-value table)
@@ -311,16 +449,19 @@ def main():
     adv, cash = safe("Mega Millions jackpot", lambda: next_est("https://www.lotteryusa.com/mega-millions/"))
     if adv and cash and cash < adv:
         if M.get("advNum") and adv < M["advNum"] * 0.6:
-            M["last"] = "Jackpot won in the last draw"
-        M.update(adv=money(adv), advNum=adv, cash=cash, next=short_day(next_weekday(now, (1, 4), 22, 0)))
+            key, _ = won_at(M, now, MM_SCHED)
+            M["last"] = f"Mega Millions' jackpot was last won {nice(kdate(key))}."
+        M.update(adv=money(adv), advNum=adv, cash=cash, checkedAt=stamp)
         LOG.append("Mega Millions jackpot: lotteryusa.com")
+    M["next"] = short_day(next_slot(now, MM_SCHED)[0])
     T = live.setdefault("lotto", {})
     adv, _ = safe("Illinois Lotto jackpot", lambda: next_est("https://www.lotteryusa.com/illinois/lotto/"))
     if adv and adv >= 1_000_000:
-        T.update(adv=money(adv), cash=round(adv * 0.45), next=short_day(next_weekday(now, (0, 3, 5), 21, 22)))
+        T.update(adv=money(adv), cash=round(adv * 0.45))
         LOG.append("Illinois Lotto jackpot: lotteryusa.com")
+    T["next"] = short_day(next_slot(now, LOTTO_SCHED)[0])
 
-    live["updated"] = now.isoformat(timespec="minutes")
+    live["updated"] = now_aware.isoformat(timespec="minutes")
     live["asOf"] = nice(now.date(), True)
     live["log"] = LOG
     with open(LIVE_FILE, "w", encoding="utf-8") as f:

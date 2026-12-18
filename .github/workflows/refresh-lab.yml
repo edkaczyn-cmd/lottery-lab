@@ -3,6 +3,7 @@ on:
   schedule:
     - cron: "43 5 * * *"    # 11:43 pm Central (12:43 am in summer), after the Lucky Day evening and Powerball draws
     - cron: "43 12 * * *"   # 6:43 am Central, picks up the official Powerball numbers posted overnight
+    - cron: "43 19 * * *"   # 1:43 pm Central, after the Lucky Day midday draw
   workflow_dispatch:         # the "Run workflow" button: refresh now
   push:                      # redeploy when the page or updater changes
     branches: [main]
@@ -22,6 +23,8 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main          # always start from the newest data, even on a run started by an older push
       - name: Add new draws and current jackpots
         run: python3 update_lab.py
       - name: Refresh scratch-off prizes (Lottery Valley)
@@ -32,8 +35,10 @@ jobs:
           git config user.name "lottery-lab-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add lab/data
-          git diff --cached --quiet || git commit -m "Refresh draws and jackpots $(TZ=America/Chicago date '+%b %-d %-I:%M %p') CT"
-          git push
+          git diff --cached --quiet && exit 0
+          git commit -m "Refresh draws and jackpots $(TZ=America/Chicago date '+%b %-d %-I:%M %p') CT"
+          git pull --rebase origin main   # in case another change landed while this ran
+          git push origin HEAD:main
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

@@ -11,7 +11,7 @@ Games Lottery Valley doesn't list, or whose page can't be read or fails the chec
 keep their last good figures, with their own "as of" date. Standard library only.
 """
 import html as htmlmod, json, math, os, re, sys, time, urllib.request
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "lab", "data", "scratch.json")
@@ -65,8 +65,18 @@ def name_of(page, slug):
     return (n or slug.replace("-", " ")).upper()
 
 
+def chicago_now():
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/Chicago"))
+    except Exception:  # noqa: BLE001
+        import update_lab
+        return update_lab.central_now()
+
+
 def main():
-    today = date.today()
+    now = chicago_now()
+    today = now.date()      # the runner's clock is UTC; the 11:43 pm run would otherwise be "tomorrow"
     old = {}
     if os.path.exists(OUT):
         old = {g["g"]: g for g in json.load(open(OUT, encoding="utf-8"))["games"]}
@@ -90,7 +100,11 @@ def main():
         if ok and prev and len(prev["t"]) == len(rows):
             # same tiers as last time: unclaimed counts can only fall, printed counts don't change
             if any(t != pt for (_, _, t), pt in zip(rows, prev["t"])) or any(u > pu for (_, u, _), pu in zip(rows, prev["u"])):
-                ok = False
+                stale = (today - date.fromisoformat(prev.get("asOf", today.isoformat()))).days > 7
+                if stale:      # a week of "failing" means the source corrected its figures: take them
+                    log.append(f"{g}: figures changed in a way that shouldn't happen; accepted after a week of holding")
+                else:
+                    ok = False
         if not ok:
             log.append(f"{g}: page failed the checks, kept last figures")
             continue
@@ -103,18 +117,26 @@ def main():
                     "n": prev["n"] if prev else name_of(page, slug),
                     "v": prev["v"] if same_tiers else [amount(r[0]) for r in rows],
                     "t": [r[2] for r in rows], "u": [r[1] for r in rows],
-                    "asOf": today.isoformat()}
+                    "asOf": today.isoformat(), **({"launched": launched.isoformat()} if launched else {})}
 
     if len(games) < 0.6 * max(len(links), 1) or len(games) < 20:
         print(f"Only {len(games)} games read; leaving scratch.json unchanged.\n" + "\n".join(log))
         return 0
+    listed = dict(links)
     for g, prev in old.items():      # games no longer listed, or not readable tonight
-        if g not in games:
-            games[g] = prev
-            if g not in dict(links):
-                log.append(f"{g}: not on Lottery Valley's list, kept figures from {prev.get('asOf', 'earlier')}")
+        if g in games:
+            continue
+        age = (today - date.fromisoformat(prev.get("asOf", today.isoformat()))).days
+        if g not in listed and age > 14:
+            log.append(f"{g} {prev['n']}: off Lottery Valley's list for over 2 weeks (likely ended), removed")
+            continue
+        if prev.get("launched"):
+            prev["wk"] = max(1, math.ceil((today - date.fromisoformat(prev["launched"])).days / 7))
+        games[g] = prev
+        if g not in listed:
+            log.append(f"{g}: not on Lottery Valley's list, kept figures from {prev.get('asOf', 'earlier')}")
 
-    out = {"updated": datetime.now().isoformat(timespec="minutes"), "asOf": f"{SHORT[today.month - 1]} {today.day}, {today.year}",
+    out = {"updated": now.isoformat(timespec="minutes"), "asOf": f"{SHORT[today.month - 1]} {today.day}, {today.year}",
            "source": "Lottery Valley (republishing Illinois Lottery prize reports)", "log": log,
            "games": sorted(games.values(), key=lambda x: (x["p"], x["wk"]))}
     with open(OUT, "w", encoding="utf-8") as f:

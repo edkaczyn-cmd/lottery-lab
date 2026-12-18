@@ -478,12 +478,15 @@ function applyLive(L) {
   if (!L) return;
   for (const g of ['ldl', 'pb']) { const x = L[g] || {}, I = INFO[g];
     if (x.cash > 0) I.cash = x.cash; if (x.jackpot) I.jackpot = x.jackpot; if (x.jackpotSub) I.jackpotSub = x.jackpotSub;
-    if (x.last && x.last.when) I.last = x.last; if (x.source) I.source = x.source; }
+    if (x.last && x.last.when && x.last.sub) I.last = { when: x.last.when, sub: x.last.sub }; if (x.prior) I.prior = x.prior; if (x.source) I.source = x.source; }
   const mm = DRAW.find(d => d.id === 'mm'), lo = DRAW.find(d => d.id === 'lotto');
-  if (L.mm && L.mm.cash > 0) { Object.assign(mm, { cash: L.mm.cash, adv: L.mm.adv, next: L.mm.next }); if (L.mm.last) { mm.last = L.mm.last; LIVE.mmLast = 'Mega Millions: ' + L.mm.last.toLowerCase() + '.'; } }
-  if (L.lotto && L.lotto.cash > 0) Object.assign(lo, { cash: L.lotto.cash, adv: L.lotto.adv, next: L.lotto.next });
+  if (L.mm && L.mm.cash > 0) Object.assign(mm, { cash: L.mm.cash, adv: L.mm.adv });
+  if (L.mm && L.mm.next) mm.next = L.mm.next;
+  if (L.mm && L.mm.last) LIVE.mmLast = L.mm.last;
+  if (L.lotto && L.lotto.next) lo.next = L.lotto.next;
+  if (L.lotto && L.lotto.cash > 0) Object.assign(lo, { cash: L.lotto.cash, adv: L.lotto.adv });
   if (L.asOf) LIVE.asOf = L.asOf;
-  if (L.updated) { const d = new Date(L.updated); if (!isNaN(d)) LIVE.note = ' Draws and jackpots refresh nightly on GitHub; last refresh ' + d.toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT. Scratch-off figures are updated by hand.'; }
+  if (L.updated) { const d = new Date(L.updated); if (!isNaN(d)) LIVE.note = ' Draws, jackpots and scratch-offs refresh on GitHub three times a day (early morning, after the midday draw and late evening); last refresh ' + d.toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT.'; }
 }
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -600,7 +603,7 @@ function breakEven(game, rho, T, nd, fixedS) {
   for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (val(mid) >= 1) hi = mid; else lo = mid; }
   return hi;
 }
-const money = x => !isFinite(x) ? 'never' : x >= 1e9 ? '$' + (x / 1e9).toFixed(2) + ' billion' : x >= 1e6 ? '$' + (x / 1e6).toFixed(x >= 1e7 ? 0 : 1) + ' million' : '$' + comma(Math.round(x / 1000) * 1000);
+const money = x => !isFinite(x) ? 'never' : x >= 1e9 ? '$' + (x / 1e9).toFixed(2) + ' billion' : x >= 1e6 ? '$' + (x >= 1e7 ? (x / 1e6).toFixed(0) : (x / 1e6).toFixed(2).replace(/\.?0+$/, '')) + ' million' : '$' + comma(Math.round(x / 1000) * 1000);
 const cents = x => x >= 1 ? '$' + x.toFixed(2) : Math.round(x * 100) + '¢';
 function renderValue(tk) {
   const game = S.game, R = RES[game], I = INFO[game], isPB = !!R.red, { J, T, Sx, nd } = valIn(game), V = S.val[game];

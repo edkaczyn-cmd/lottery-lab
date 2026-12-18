@@ -1,6 +1,6 @@
 # Lottery Forecast Lab
 
-The lab page (in `lab/`) is published with GitHub Pages and refreshed every night by
+The lab page (in `lab/`) is published with GitHub Pages and refreshed three times a day (6:43 am, 1:43 pm and 11:43 pm Central) by
 `.github/workflows/refresh-lab.yml`:
 
 - `update_lab.py` adds any new Lucky Day Lotto and Powerball draws to `lab/data/*.txt`
@@ -12,7 +12,7 @@ To refresh right away: **Actions → Refresh lottery lab → Run workflow**.
 
 - `update_scratch.py` refreshes scratch-off prize counts into `lab/data/scratch.json`.
 
-Sources: Lottery USA (Lucky Day draws, jackpots), New York State open data (Powerball
-draws), Powerball.com and the Illinois Lottery when they can be reached, and Lottery
+Sources: Lottery USA and Lottery.net (draws, compared before anything is added), Lottery USA
+(jackpots, including each Lucky Day draw's jackpot), New York State open data (Powerball draws), Powerball.com and the Illinois Lottery when they can be reached, and Lottery
 Valley's Illinois scratch-off pages (which republish the Illinois Lottery's prize
 reports). Games Lottery Valley doesn't list keep their last figures, marked with their date.

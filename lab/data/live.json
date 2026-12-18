@@ -4,20 +4,31 @@
   "jackpot": "$1.15 million",
   "sinceWon": "Dec. 6",
   "jackpotSub": "Advertised for the Dec. 18 midday draw; last won Dec. 6",
-  "source": "Draw history: Illinois Lottery results, 1,516 drawings from Nov. 20, 2024 to the Dec. 17, 2026 evening draw (the 1-to-45 format; formerly Little Lotto)."
+  "source": "Draw history: Illinois Lottery results, 1,516 drawings from Nov. 20, 2024 to the Dec. 17, 2026 evening draw (the 1-to-45 format; formerly Little Lotto).",
+  "last": {
+   "key": "261206e",
+   "when": "Dec. 6, 2026",
+   "sub": "Sunday evening draw (7 19 25 32 44): 2 tickets split it, $375,000 each, one sold in West Dundee and one online"
+  }
  },
  "pb": {
   "adv": 60000000.0,
   "cash": 25700000.0,
   "jackpot": "$60 million",
   "jackpotSub": "Estimate for Sat, Dec. 19 (cash $25.7 million)",
-  "source": "Draw history: New York State open data and Lottery USA (Powerball winning numbers), 1,447 drawings from Oct. 7, 2015, when the current 69 and 26 ball format began, to Dec. 16, 2026."
+  "source": "Draw history: New York State open data and Lottery USA (Powerball winning numbers), 1,447 drawings from Oct. 7, 2015, when the current 69 and 26 ball format began, to Dec. 16, 2026.",
+  "last": {
+   "key": "261209",
+   "when": "Dec. 9, 2026",
+   "sub": "Wednesday: won in Oregon on an advertised jackpot of about $128 million (11 19 46 47 60, Powerball 5)"
+  }
  },
  "mm": {
   "adv": "$70 million",
   "advNum": 70000000.0,
   "cash": 29600000.0,
-  "next": "Fri, Dec. 18"
+  "next": "Fri, Dec. 18",
+  "last": "Mega Millions' last jackpot was won Dec. 8 in Wood River, Ill. ($783 million)."
  },
  "lotto": {
   "adv": "$5.3 million",
