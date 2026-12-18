@@ -10,7 +10,7 @@
    "when": "Dec. 6, 2026",
    "sub": "Sunday evening draw (7 19 25 32 44): 2 tickets split it, $375,000 each, one sold in West Dundee and one online"
   },
-  "checkedAt": "2026-12-18T09:59"
+  "checkedAt": "2026-12-18T10:05"
  },
  "pb": {
   "adv": 60000000.0,
@@ -23,7 +23,7 @@
    "when": "Dec. 9, 2026",
    "sub": "Wednesday: won in Oregon on an advertised jackpot of about $128 million (11 19 46 47 60, Powerball 5)"
   },
-  "checkedAt": "2026-12-18T09:59"
+  "checkedAt": "2026-12-18T10:05"
  },
  "mm": {
   "adv": "$70 million",
@@ -31,7 +31,7 @@
   "cash": 29600000.0,
   "next": "Fri, Dec. 18",
   "last": "Mega Millions' last jackpot was won Dec. 8 in Wood River, Ill. ($783 million).",
-  "checkedAt": "2026-12-18T09:59"
+  "checkedAt": "2026-12-18T10:05"
  },
  "lotto": {
   "adv": "$5.3 million",
@@ -39,14 +39,14 @@
   "next": "Sat, Dec. 19"
  },
  "asOf": "Dec. 18, 2026",
- "updated": "2026-12-18T09:59-06:00",
+ "updated": "2026-12-18T10:05-06:00",
  "log": [
   "Lucky Day midday draws: lotteryusa.com (10 rows)",
   "Lucky Day evening draws: lotteryusa.com (10 rows)",
-  "Lucky Day draws: lottery.net not readable (URLError)",
+  "Lucky Day draws: lottery.net (30 days)",
   "Powerball draws: data.ny.gov (1 since 2026-12-16)",
   "Powerball draws: lotteryusa.com (0 rows)",
-  "Powerball draws: lottery.net not readable (URLError)",
+  "Powerball draws: lottery.net (13 rows)",
   "illinoislottery.com not readable (HTTPError 403)",
   "Lucky Day jackpot: lotteryusa.com (midday-lucky-day-lotto)",
   "Powerball jackpot: lotteryusa.com",
