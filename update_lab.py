@@ -196,8 +196,8 @@ def append_new(path, found, label, check, sched, now):
         if not check(nums):
             LOG.append(f"{label}: {slot} {nums} failed the checks; stopped there")
             break
-        if agree < 2 and slot_time(slot) > now - timedelta(hours=24):
-            LOG.append(f"{label}: {slot} seen on one site only so far; adding it once a second site agrees or after 24 hours")
+        if agree < 2 and slot_time(slot) > now - timedelta(hours=6):
+            LOG.append(f"{label}: {slot} seen on one site only so far; adding it once a second site agrees or the draw is 6 hours old")
             break
         new.append(slot)
         slot = following(slot, sched)
