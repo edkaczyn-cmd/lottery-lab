@@ -2,6 +2,7 @@ name: Refresh lottery lab
 on:
   schedule:
     - cron: "43 5 * * *"    # 11:43 pm Central (12:43 am in summer), after the Lucky Day evening and Powerball draws
+    - cron: "43 12 * * *"   # 6:43 am Central, picks up the official Powerball numbers posted overnight
   workflow_dispatch:         # the "Run workflow" button: refresh now
 permissions:
   contents: write
@@ -28,7 +29,7 @@ jobs:
           git diff --cached --quiet || git commit -m "Refresh draws and jackpots $(TZ=America/Chicago date '+%b %-d %-I:%M %p') CT"
           git push
       - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v4
         with:
           path: lab
       - id: deploy
