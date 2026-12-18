@@ -1,0 +1,934 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lottery forecast lab</title>
+<meta name="claude:search" content="An interactive lottery prediction lab for Illinois Lucky Day Lotto (formerly Little Lotto) and Powerball. Seven forecasting models, including a machine-learning model, learn from the real draw history and forecast the next draw, showing each pick's chance, how confident the model claims to be against what its track record supports, and the ticket's real odds. Every model is replayed against past draws versus a random quick pick, alongside current jackpots, number frequencies and fairness tests, in a results-board style with lottery balls and charts.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a statistics desk's results board — exact, calm, no hype.
+   IDEA: the lottery results board: draws posted as numbered balls, a thick top rule, figures hanging in a wide left column.
+   PICTURE: the next-draw forecast as balls over a strip of every number's model probability against the fair-odds line.
+   COLOUR and TYPE: white ground, black ink, signal red for the Powerball and the selected model, one grey; Archivo wide 800 + Archivo.
+   LAYOUT: strict left edge, rules between bands, charts full width, tables right-aligned figures. */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f1f1f1);--grey:light-dark(#686868,#9d9d9d);--rule:light-dark(#dcdcdc,#2c2c2c);--soft:light-dark(#f2f2f2,#1a1a1a);--red:light-dark(#e4002b,#ff4560);--ball:light-dark(#fff,#f4f4f4);--ballInk:#111}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.05;text-wrap:balance;margin:0}
+h2{font-size:clamp(24px,3.2vw,34px)}
+p{margin:0 0 12px;max-width:70ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px);border-top:1px solid var(--rule)}
+.wrap{max-width:1240px;margin:0 auto}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{fill:var(--grey);font-size:11px;font-family:Archivo,system-ui,sans-serif}svg text.on{fill:var(--red);font-weight:700}
+.gl{stroke:var(--rule)}.gl0{stroke:var(--grey);stroke-width:1}.fairln{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:5 4}.zone{fill:var(--soft)}
+.bar{fill:var(--grey);opacity:.45}.bar.on{fill:var(--red);opacity:1}.bar.ink{fill:var(--ink);opacity:.7}.bar.out{fill:var(--red);opacity:1}
+.ln{fill:none;stroke:var(--grey);stroke-width:1;opacity:.5}.ln.rand{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:5 4;opacity:1}.ln.sel{stroke:var(--red);stroke-width:2.5;opacity:1}
+.scroll{overflow-x:auto}
+.muted{color:var(--grey)}.small{font-size:13px}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+html{scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-top:10px solid var(--ink);padding:clamp(22px,3vw,40px) max(5vw,16px) 0}
+.top h1{font-size:clamp(32px,5vw,52px);max-width:22ch}
+.dek{font-size:17px;margin-top:14px;color:var(--grey);max-width:68ch}
+.tabs{display:flex;gap:0;margin-top:26px;border-bottom:3px solid var(--ink);flex-wrap:wrap}
+.tabs button{background:none;border:0;padding:12px 18px 10px;min-height:44px;font-weight:800;font-stretch:112%;font-size:18px;cursor:pointer;color:var(--grey);border-bottom:5px solid transparent;margin-bottom:-3px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--red)}
+</style>
+<header class="top"><div class="wrap">
+  <h1 id="title">Can a model predict the next lottery draw?</h1>
+  <p class="dek" id="dek">Seven forecasting models, including a machine-learning model, learn from every real draw, forecast the next one, and are replayed against history to see if any beats a random quick pick.</p>
+  <div class="tabs" role="tablist">
+    <button role="tab" id="tab-ldl" data-game="ldl" aria-selected="true">Lucky Day Lotto</button>
+    <button role="tab" id="tab-pb" data-game="pb" aria-selected="false">Powerball</button>
+  </div>
+</div></header>
+
+<style>
+.status{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:0}
+.status>div{padding:16px 18px 16px 0;border-right:1px solid var(--rule);margin-right:18px}
+.status>div:last-child{border-right:0}
+.k{font-size:13px;color:var(--grey)}
+.v{font-size:clamp(20px,2.2vw,28px);font-weight:800;font-stretch:112%;line-height:1.1;overflow-wrap:anywhere}
+.s{font-size:13px;color:var(--grey);margin-top:4px}
+@media(max-width:820px){.status{grid-template-columns:repeat(2,minmax(0,1fr))}.status>div:nth-child(2){border-right:0}.status>div:nth-child(-n+2){border-bottom:1px solid var(--rule)}}
+.balls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ball{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:16px;background:var(--ball);color:var(--ballInk);border:2px solid var(--ink);flex:none;font-variant-numeric:tabular-nums}
+.ball.r{background:var(--red);border-color:var(--red);color:#fff}
+.ball.sm{width:28px;height:28px;font-size:12px;border-width:1.5px}
+</style>
+<section class="band" style="border-top:0;padding-top:8px;padding-bottom:8px"><div class="wrap">
+  <div class="status" id="status"></div>
+</div></section>
+
+<style>
+.fc{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.models{display:flex;flex-wrap:wrap;gap:6px}
+.models button{border:1.5px solid var(--ink);background:var(--bg);padding:8px 12px;min-height:44px;border-radius:999px;font-size:14px;font-weight:600;cursor:pointer}
+.models button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.pick{display:flex;gap:28px;align-items:center;flex-wrap:wrap}
+.pick .ball{width:64px;height:64px;font-size:26px;border-width:3px}
+.pickNote{max-width:52ch}
+.styles{display:flex;flex-wrap:wrap;gap:0;align-items:center}
+.styles .k{margin-right:12px}
+.styles button{border:1.5px solid var(--ink);background:var(--bg);padding:8px 12px;min-height:44px;font-size:14px;font-weight:600;cursor:pointer;margin:0 -1.5px 6px 0}
+.styles button:first-of-type{border-radius:8px 0 0 8px}.styles button:nth-of-type(3){border-radius:0 8px 8px 0}
+.styles button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff;position:relative}
+.styles .reroll{border-radius:8px;margin-left:12px;border-style:dashed}
+#probFig{min-height:260px}
+.conf{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(18px,3vw,44px);border-top:3px solid var(--ink);padding-top:16px;align-items:start}
+@media(max-width:820px){.conf{grid-template-columns:minmax(0,1fr)}}
+.conf h3,.odds h3{font-size:19px;margin-bottom:10px}
+.ptab td:first-child,.ptab th:first-child{padding-left:0}.ptab th,.ptab td{padding:9px 8px}.ptab .ball{display:inline-grid}
+@media(max-width:600px){.ptab .pbl{display:none}}
+.mkey{font-size:12px;color:var(--grey);margin:0 0 12px}
+.ptab td.big{font-weight:800;font-size:17px}
+.grade{font-size:clamp(24px,2.8vw,32px);font-weight:800;font-stretch:112%;line-height:1.1;margin:2px 0 12px}
+.meter{position:relative;height:96px;margin:6px 0 4px}
+.meter .track{position:absolute;left:0;right:0;top:48px;border-top:1.5px solid var(--rule)}
+.meter .ci{position:absolute;top:41px;height:14px;background:var(--soft);border:1.5px solid var(--ink);border-radius:3px}
+.meter .zero{position:absolute;top:36px;height:26px;border-left:2px dashed var(--ink)}
+.meter .dot{position:absolute;top:41px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:var(--ink)}
+.meter .claim{position:absolute;top:40px;width:16px;height:16px;margin-left:-8px;transform:rotate(45deg);border:3px solid var(--red);background:var(--bg)}
+.meter .lab{position:absolute;font-size:13px;white-space:nowrap;transform:translateX(-50%)}
+.meter .lab.up{top:0;color:var(--red);font-weight:700}.meter .lab.dn{top:68px;font-weight:700}.meter .lab.z{top:19px;color:var(--grey);font-size:12px}
+.odds{border-top:1px solid var(--rule);padding-top:16px}
+.oddsrow{display:flex;flex-wrap:wrap;gap:10px 28px}
+.oddsrow div{min-width:0}.oddsrow b{display:block;font-size:20px;font-stretch:112%;white-space:nowrap}.oddsrow span{font-size:13px;color:var(--grey)}
+</style>
+<style>
+.score{display:grid;grid-template-columns:minmax(0,0.8fr) minmax(0,1.4fr);gap:clamp(18px,3vw,44px);margin-top:16px;align-items:start}
+@media(max-width:820px){.score{grid-template-columns:minmax(0,1fr)}}
+.snum{font-size:clamp(64px,10vw,104px);font-weight:800;font-stretch:112%;line-height:.95}
+.snum small{font-size:20px;font-weight:600;font-stretch:100%;color:var(--grey)}
+.sverd{font-size:clamp(20px,2.4vw,26px);font-weight:800;font-stretch:112%;margin:8px 0 4px}
+.gauge{position:relative;margin:30px 0 34px}
+.gauge .segs{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:2px}
+.gauge .segs i{display:block;position:relative;height:100%;background:var(--soft)}.gauge .segs i b{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+.gauge .mk{position:absolute;top:-6px;width:4px;height:26px;margin-left:-2px;background:var(--red);border-radius:2px}
+.gauge .mkl{position:absolute;top:-28px;transform:translateX(-50%);font-size:13px;font-weight:700;color:var(--red);white-space:nowrap}
+.gauge .seglab{display:flex;gap:2px;margin-top:6px;font-size:12px;color:var(--grey)}.gauge .seglab span{display:block}
+.gauge .ends{display:flex;justify-content:space-between;font-size:12px;color:var(--grey);margin-top:2px}
+.swhy{border-left:3px solid var(--red);padding-left:14px;max-width:70ch}
+</style>
+<section class="band" id="score"><div class="wrap">
+  <h2 id="scoreTitle">Play score</h2>
+  <div class="score">
+    <div><div class="k">When to play, 0 to 100</div><div class="snum" id="sNum"></div><div class="sverd" id="sVerd"></div><p class="small muted" id="sSub"></p></div>
+    <div><div class="gauge" id="sGauge" aria-hidden="true"></div><p class="swhy" id="sWhy"></p><p class="small muted" id="sNote"></p></div>
+  </div>
+</div></section>
+
+<section class="band" id="forecast"><div class="wrap fc">
+  <h2 id="fcTitle">The models' forecast for the next draw</h2>
+  <div class="models" id="models" aria-label="Choose a model"></div>
+  <div class="styles" id="styles" role="group" aria-label="How to choose the numbers"><span class="k">Pick style</span><button data-s="model">Model's top picks</button><button data-s="balanced">Model + avoid the crowd</button><button data-s="crowd">Avoid the crowd only</button><button data-s="reroll" class="reroll" id="reroll">New ticket</button></div>
+  <div class="pick"><div class="balls" id="pickBalls"></div><p class="pickNote" id="pickNote"></p></div>
+  <div class="conf">
+    <div><h3>How likely each pick is to be drawn</h3><div class="scroll"><table class="ptab" id="pickTable"></table></div><p class="small muted" id="pickTabCap" style="margin-top:8px"></p></div>
+    <div><h3>How confident should you be in this model?</h3><div class="grade" id="grade"></div><div class="meter" id="meter" aria-hidden="true"></div><p class="mkey" id="mkey">Red diamond: how much better than fair the model claims its picks are. Black dot: how they actually did in the backtest, with the bar showing its 95% range. Dashed line: fair odds.</p><p id="meterTxt"></p></div>
+  </div>
+  <div class="odds"><h3>This ticket's real odds</h3><div class="oddsrow" id="oddsRow"></div><p class="small muted" id="oddsCap" style="margin-top:10px"></p></div>
+  <div class="fig" id="probFig"><svg id="probSvg" role="img" aria-label="Model probability for every number"></svg></div>
+  <p class="small muted" id="probCap"></p>
+</div></section>
+
+<style>
+.vgrid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(18px,3vw,44px);margin-top:16px;align-items:start}
+@media(max-width:820px){.vgrid{grid-template-columns:minmax(0,1fr)}}
+.vbig{font-size:clamp(44px,7vw,72px);font-weight:800;font-stretch:112%;line-height:1;margin:4px 0 6px}
+.vbig small{font-size:17px;font-weight:600;font-stretch:100%;color:var(--grey)}
+.vbar{position:relative;height:34px;background:var(--soft);border-radius:4px;margin:14px 0 6px;overflow:visible}
+.vbar i{position:absolute;top:0;bottom:0;display:block}.vbar .s1{background:var(--ink);border-radius:4px 0 0 4px}.vbar .s2{background:var(--red)}
+.vbar .one{position:absolute;top:-8px;bottom:-8px;border-left:2px dashed var(--ink)}
+.vkey{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--grey)}.vkey b{display:inline-block;width:12px;height:12px;border-radius:2px;vertical-align:-1px;margin-right:6px}
+.vin label{display:block;font-size:13px;color:var(--grey);margin:0 0 12px}
+.vin input{display:block;width:100%;font:16px Archivo,system-ui,sans-serif;padding:10px 12px;border:1.5px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink);margin-top:4px;min-height:44px}
+.vin .hint{font-size:12px;margin-top:4px}
+#popFig{min-height:220px}
+.cmpt td .balls{gap:4px;flex-wrap:nowrap}
+</style>
+<section class="band" id="value"><div class="wrap">
+  <h2 id="valTitle">What this ticket is worth</h2>
+  <div class="vgrid">
+    <div><div class="k">Expected return per $1 spent, after taxes and sharing</div><div class="vbig" id="vBig"></div><div class="vbar" id="vBar"></div><div class="vkey" id="vKey"></div><p id="vNote" style="margin-top:14px"></p></div>
+    <form class="vin" id="vForm" autocomplete="off">
+      <label>Jackpot, cash value ($)<input id="vJ" inputmode="numeric"></label>
+      <label>Tax on a jackpot win (%)<input id="vT" inputmode="decimal"><div class="hint">24% federal is withheld up front, but a win this size usually lands in the 35% to 37% bracket; Illinois adds 4.95%.</div></label>
+      <label>Tickets sold for this draw<input id="vS" inputmode="numeric"><div class="hint" id="vSHint"></div></label>
+    </form>
+  </div>
+  <h3 style="font-size:19px;margin:22px 0 8px">Same odds, different payout: this ticket vs. typical picks</h3>
+  <div class="scroll"><table class="cmpt" id="vCmp"></table></div>
+  <p class="small muted" id="vCap" style="margin-top:8px"></p>
+  <h3 style="font-size:19px;margin:22px 0 8px" id="popTitle">How often players pick each number</h3>
+  <div class="fig" id="popFig"><svg id="popSvg" role="img" aria-label="Estimated popularity of each number with players"></svg></div>
+  <p class="small muted" id="popCap"></p>
+</div></section>
+
+<style>
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.chips button{border:1.5px solid var(--ink);background:var(--bg);padding:8px 12px;min-height:40px;border-radius:999px;font-size:14px;font-weight:600;cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.dead td{color:var(--grey)}.dead td:first-child{text-decoration:line-through}
+.best td:first-child{box-shadow:inset 4px 0 0 var(--red);padding-left:10px}
+td.l,th.l{text-align:left}
+</style>
+<section class="band" id="best"><div class="wrap">
+  <h2>Best value today across Illinois draw games</h2>
+  <p class="muted" style="margin-top:10px">What each game returns per $1 spent at its current jackpot, after the tax rate above and typical jackpot sharing. Everything here is below $1; this is about losing less.</p>
+  <div class="scroll"><table id="bestTbl"></table></div>
+  <p class="small muted" id="bestCap" style="margin-top:8px"></p>
+</div></section>
+
+<section class="band" id="scratch"><div class="wrap">
+  <h2>Illinois scratch-offs ranked by what's left in them</h2>
+  <p class="headline" id="scHead"></p>
+  <div class="chips" id="scChips" role="group" aria-label="Filter by ticket price"></div>
+  <div class="scroll"><table id="scTbl"></table></div>
+  <p class="small muted" id="scCap" style="margin-top:8px"></p>
+</div></section>
+
+<style>
+.headline{font-size:clamp(20px,2.4vw,26px);font-weight:700;line-height:1.3;max-width:60ch;margin:14px 0 8px}
+#cumFig{min-height:340px}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:var(--grey);margin:6px 0 18px}
+.legend i{display:inline-block;width:22px;height:0;border-top:3px solid var(--red);vertical-align:middle;margin-right:6px}
+.legend i.d{border-top:2px dashed var(--ink)}.legend i.g{border-top:10px solid var(--soft);height:0}.legend i.l{border-top:1.5px solid var(--grey)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:10px 10px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+th{font-size:13px;color:var(--grey);font-weight:600;vertical-align:bottom;white-space:normal}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+tbody tr{cursor:pointer}tbody tr.sel td{background:var(--soft)}tbody tr.sel td:first-child{box-shadow:inset 4px 0 0 var(--red);padding-left:10px}
+tr.ref td{color:var(--grey);border-bottom:0;cursor:default}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;border:1.5px solid var(--grey);color:var(--grey)}
+.tag.hi{border-color:var(--red);color:var(--red)}
+.note{border-left:4px solid var(--red);padding:4px 0 4px 14px;margin-top:18px;max-width:80ch}
+</style>
+<section class="band" id="backtest"><div class="wrap">
+  <h2>How close did it get? Every model, replayed against history</h2>
+  <p class="headline" id="btHead"></p>
+  <p class="muted" id="btSub"></p>
+  <div class="fig" id="cumFig"><svg id="cumSvg" role="img" aria-label="Extra numbers matched versus chance over time"></svg></div>
+  <div class="legend"><span><i></i>Selected model</span><span><i class="d"></i>Random quick pick</span><span><i class="l"></i>Other models</span><span><i class="g"></i>Range pure luck covers 95% of the time</span></div>
+  <div class="scroll"><table id="board"></table></div>
+  <div class="note small" id="btNote"></div>
+</div></section>
+
+<style>
+.fair{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start}
+@media(max-width:820px){.fair{grid-template-columns:minmax(0,1fr)}}
+#freqFig{min-height:260px}
+.lists h3{font-size:17px;margin:14px 0 8px}
+.lists .balls{gap:6px}
+</style>
+<section class="band" id="fairness"><div class="wrap">
+  <h2 id="fairTitle">Is the draw fair? Number frequencies across the history</h2>
+  <div class="fair" style="margin-top:16px">
+    <div><div class="fig" id="freqFig"><svg id="freqSvg" role="img" aria-label="How often each number was drawn"></svg></div><p class="small muted" id="freqCap"></p></div>
+    <div class="lists" id="lists"></div>
+  </div>
+</div></section>
+
+<style>
+.why{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(18px,3vw,40px);margin-top:18px}
+.why h3{font-size:19px;margin-bottom:8px}
+@media(max-width:820px){.why{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="why"><div class="wrap">
+  <h2>Why this can't be cracked the way math problems are</h2>
+  <div class="why">
+    <div><h3>There is no pattern to learn</h3><p>Math problems AI has solved have hidden structure to find. A lottery draw is engineered and audited to have none: every draw is independent, and every combination is equally likely. The best possible forecast is "every number has the same chance," and that is exactly what the probability score in the table measures. <span id="whyScore">Every model scored a little worse than it.</span></p></div>
+    <div><h3>"Overdue" numbers aren't due</h3><p>The balls have no memory. A number that hasn't come up in 40 draws has the same chance next draw as one that came up last night. The overdue model is the gambler's fallacy written as code, and its record above shows it.</p></div>
+    <div><h3>What you can actually control</h3><p>Nothing changes your odds of winning, but you can affect how often you'd share a jackpot. Many players pick birthdays (1 to 31), so tickets heavy in 32 and up are shared less often. The Dec. 6 Lucky Day jackpot was split two ways.</p></div>
+  </div>
+</div></section>
+
+<style>
+footer.band{font-size:14px}
+details{margin-top:14px;max-width:80ch}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+textarea{width:100%;min-height:110px;font:15px/1.5 ui-monospace,Menlo,monospace;padding:10px;border:1.5px solid var(--ink);border-radius:6px;background:var(--bg);color:var(--ink)}
+.btn{border:1.5px solid var(--ink);background:var(--ink);color:var(--bg);padding:10px 16px;min-height:44px;border-radius:6px;font-weight:700;cursor:pointer;margin:8px 8px 0 0}
+.btn.ghost{background:var(--bg);color:var(--ink)}
+input[type=range]{width:min(320px,100%);accent-color:var(--red)}
+</style>
+<footer class="band"><div class="wrap">
+  <p><strong>Model setting.</strong> Hot-number window: <output id="hwOut">50</output> draws. <input type="range" id="hw" min="10" max="300" step="10" value="50" aria-label="Hot-number window in draws"> <span class="muted small">Changes the Hot numbers model and the Ensemble and reruns the whole backtest.</span></p>
+  <p id="srcNote" class="muted"></p>
+  <details id="addBox"><summary>Add newer draws to keep the model current</summary>
+    <p class="small muted" id="addHelp"></p>
+    <textarea id="addText" spellcheck="false" aria-label="New draws, one per line"></textarea>
+    <div><button class="btn" id="addBtn">Add and rerun</button><button class="btn ghost" id="clearBtn">Remove added draws</button></div>
+    <p class="small" id="addMsg" role="status"></p>
+  </details>
+</div></footer>
+
+<script>
+// Lottery forecast engine: walk-forward models + backtest against the uniform (fair-draw) baseline.
+const LOTTO = (() => {
+  const C = (n, r) => { if (r < 0 || r > n) return 0; let x = 1; for (let i = 1; i <= r; i++) x = x * (n - r + i) / i; return x; };
+
+  function parse(text, game) {
+    const out = [], N = game === 'pb' ? 69 : 45, need = game === 'pb' ? 6 : 5;
+    for (const raw of text.split(/\r?\n/)) {
+      const l = raw.trim(); if (!l) continue;
+      const p = l.split(/\s+/);
+      const ds = p[0];
+      // skip malformed lines (e.g. a corrupted saved draw) instead of feeding NaN into every model
+      if (!(game === 'pb' ? /^\d{6}$/ : /^\d{6}[me]$/).test(ds)) continue;
+      const date = '20' + ds.slice(0, 2) + '-' + ds.slice(2, 4) + '-' + ds.slice(4, 6);
+      const tag = ds[6] === 'm' ? 'midday' : ds[6] === 'e' ? 'evening' : '';
+      const n = p.slice(1).map(Number);
+      if (n.length !== need || n.some(x => !Number.isInteger(x)) || n.slice(0, 5).some(x => x < 1 || x > N) || new Set(n.slice(0, 5)).size !== 5 || (game === 'pb' && (n[5] < 1 || n[5] > 26))) continue;
+      if (game === 'pb') out.push({ date, tag, w: n.slice(0, 5), r: [n[5]] });
+      else out.push({ date, tag, w: n.slice(0, 5) });
+    }
+    return out;
+  }
+
+  function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+  const MODELS = [
+    { id: 'hot', name: 'Hot numbers', desc: 'Favors numbers drawn most often in the recent window.' },
+    { id: 'due', name: 'Overdue numbers', desc: 'Favors numbers that have gone the longest without being drawn.' },
+    { id: 'alltime', name: 'All-time frequency', desc: 'Favors numbers drawn most often across the whole history.' },
+    { id: 'markov', name: 'Repeat/skip pattern', desc: 'Learns, for each number, how often it shows up right after being drawn vs. after being skipped.' },
+    { id: 'follow', name: 'Follow-on numbers', desc: 'Favors numbers that historically appear in the draw right after the last draw\'s numbers.' },
+    { id: 'ml', name: 'Machine-learning model', desc: 'Logistic regression trained draw by draw on every signal above (recent and long-run frequency, gaps, repeats, follow-ons).' },
+    { id: 'ens', name: 'Ensemble', desc: 'Averages the six models\' probabilities.' },
+    { id: 'rand', name: 'Random quick pick', desc: 'Baseline: five numbers picked at random. Any real edge has to beat this.' },
+  ];
+
+  // Runs every model over one pool (white balls, or the red Powerball), walk-forward.
+  // Returns per-draw inclusion probabilities and top-k picks for each model, plus the forecast for the next draw.
+  function runPool(seq, N, k, opt) {
+    const T = seq.length, W = opt.hotWindow, start = opt.warmup, base = k / N;
+    const ids = MODELS.map(m => m.id);
+    const picks = {}, ll = {}, probsNext = {}, claim = {};
+    ids.forEach(id => { picks[id] = new Array(T); ll[id] = 0; claim[id] = 0; });
+    const total = new Float64Array(N + 1), last = new Int32Array(N + 1).fill(-1);
+    const win = (w) => { const c = new Float64Array(N + 1); return { w, c }; };
+    const wins = [win(10), win(50), win(200), win(W)];
+    // markov: counts of (state prev in draw?) -> appeared now
+    const mk = { inN: new Float64Array(N + 1), inH: new Float64Array(N + 1), outN: new Float64Array(N + 1), outH: new Float64Array(N + 1) };
+    const fol = Array.from({ length: N + 1 }, () => new Float64Array(N + 1)); // fol[j][i]: i drawn right after j
+    const folTot = new Float64Array(N + 1);
+    const wts = new Float64Array(7); wts[0] = Math.log(base / (1 - base));
+    const R = rng(opt.seed || 7);
+    const uni = new Float64Array(N + 1).fill(base);
+    const norm = (s, blend) => { // scores -> inclusion probabilities summing to k
+      let sum = 0; for (let i = 1; i <= N; i++) sum += s[i];
+      const p = new Float64Array(N + 1);
+      for (let i = 1; i <= N; i++) { let v = sum > 0 ? s[i] / sum * k : base; if (blend) v = blend * v + (1 - blend) * base; p[i] = Math.min(0.97, Math.max(1e-4, v)); }
+      return p;
+    };
+    const topk = (p) => { const a = []; for (let i = 1; i <= N; i++) a.push(i); a.sort((x, y) => p[y] - p[x] || x - y); return a.slice(0, k).sort((x, y) => x - y); };
+    const sig = x => 1 / (1 + Math.exp(-x));
+    const feats = (t) => {
+      const prev = t > 0 ? seq[t - 1] : [];
+      const F = [];
+      for (let i = 1; i <= N; i++) {
+        const z = (c, n) => { const nn = Math.min(n, t); return nn ? (c - nn * base) / Math.sqrt(nn * base * (1 - base)) : 0; };
+        const gap = last[i] < 0 ? t : t - 1 - last[i];
+        let fs = 0, fe = 0; for (const j of prev) { fs += fol[j][i]; fe += folTot[j] * base; }
+        F.push([1, z(wins[0].c[i], 10), z(wins[1].c[i], 50), z(wins[2].c[i], 200), Math.max(-1, Math.min(5, gap * base - 1)), prev.includes(i) ? 1 : 0, fe > 0 ? Math.max(-4, Math.min(4, (fs - fe) / Math.sqrt(fe))) : 0]);
+      }
+      return F;
+    };
+    for (let t = 0; t <= T; t++) {
+      const prev = t > 0 ? seq[t - 1] : [];
+      const P = {};
+      // hot
+      { const s = new Float64Array(N + 1); for (let i = 1; i <= N; i++) s[i] = wins[3].c[i] + 1; P.hot = norm(s); }
+      // overdue
+      { const s = new Float64Array(N + 1); for (let i = 1; i <= N; i++) s[i] = (last[i] < 0 ? t : t - last[i]) + 1; P.due = norm(s, 0.5); }
+      // all-time
+      { const s = new Float64Array(N + 1); for (let i = 1; i <= N; i++) s[i] = total[i] + 1; P.alltime = norm(s); }
+      // markov
+      { const s = new Float64Array(N + 1), m = 20; for (let i = 1; i <= N; i++) { s[i] = prev.includes(i) ? (mk.inH[i] + base * m) / (mk.inN[i] + m) : (mk.outH[i] + base * m) / (mk.outN[i] + m); } P.markov = norm(s); }
+      // follow-on
+      { const s = new Float64Array(N + 1); for (let i = 1; i <= N; i++) { let v = 0; for (const j of prev) v += fol[j][i]; s[i] = v + 1; } P.follow = prev.length ? norm(s, 0.5) : uni; }
+      // machine learning (online logistic regression)
+      const F = feats(t);
+      { const s = new Float64Array(N + 1); for (let i = 1; i <= N; i++) { let z = 0; for (let f = 0; f < 7; f++) z += wts[f] * F[i - 1][f]; s[i] = sig(z); } P.ml = norm(s); }
+      // ensemble
+      { const s = new Float64Array(N + 1); for (let i = 1; i <= N; i++) s[i] = (P.hot[i] + P.due[i] + P.alltime[i] + P.markov[i] + P.follow[i] + P.ml[i]) / 6; P.ens = norm(s); }
+      P.rand = uni;
+      if (t === T) { ids.forEach(id => probsNext[id] = P[id]); ids.forEach(id => picks[id].push(id === 'rand' ? randPick() : topk(P[id]))); break; }
+      // score + record
+      const cur = seq[t], hit = new Uint8Array(N + 1); cur.forEach(x => hit[x] = 1);
+      for (const id of ids) {
+        picks[id][t] = id === 'rand' ? randPick() : topk(P[id]);
+        if (t >= start) { let s = 0; for (let i = 1; i <= N; i++) s += hit[i] ? Math.log(P[id][i]) : Math.log(1 - P[id][i]); ll[id] += s; for (const x of picks[id][t]) claim[id] += P[id][x]; }
+      }
+      // learn: SGD step for the ML model
+      for (let i = 1; i <= N; i++) { let z = 0; for (let f = 0; f < 7; f++) z += wts[f] * F[i - 1][f]; const g = sig(z) - hit[i]; for (let f = 0; f < 7; f++) wts[f] -= 0.01 * (g * F[i - 1][f] + (f ? 1e-4 * wts[f] : 0)); }
+      // update statistics with draw t
+      for (let i = 1; i <= N; i++) { const was = prev.includes(i); if (t > 0) { if (was) { mk.inN[i]++; mk.inH[i] += hit[i]; } else { mk.outN[i]++; mk.outH[i] += hit[i]; } } }
+      for (const j of prev) { folTot[j] += 1; for (const i of cur) fol[j][i]++; }
+      for (const x of cur) { total[x]++; last[x] = t; }
+      for (const wv of wins) { for (const x of cur) wv.c[x]++; if (t - wv.w >= 0) for (const x of seq[t - wv.w]) wv.c[x]--; }
+    }
+    function randPick() { const a = []; while (a.length < k) { const x = 1 + Math.floor(R() * N); if (!a.includes(x)) a.push(x); } return a.sort((x, y) => x - y); }
+    // per-number stats on all draws
+    const gaps = new Int32Array(N + 1); for (let i = 1; i <= N; i++) gaps[i] = last[i] < 0 ? T : T - 1 - last[i];
+    const recent = new Float64Array(N + 1); for (let i = 1; i <= N; i++) recent[i] = wins[3].c[i];
+    const uniLL = (T - start) * (k * Math.log(base) + (N - k) * Math.log(1 - base));
+    const skill = {}; ids.forEach(id => skill[id] = 1 - ll[id] / uniLL);
+    const claimAvg = {}; ids.forEach(id => claimAvg[id] = claim[id] / Math.max(1, (T - start) * k));
+    return { picks, probsNext, total: Array.from(total), gaps: Array.from(gaps), recent: Array.from(recent), skill, claim: claimAvg, weights: Array.from(wts) };
+  }
+
+  function hyper(N, k) { const mu = k * k / N; const v = k * (k / N) * ((N - k) / N) * ((N - k) / (N - 1)); return { mu, v }; }
+
+  const GAMES = {
+    ldl: { N: 45, k: 5, cost: 1, odds: C(45, 5), prize: (w) => ({ 4: 200, 3: 15, 2: 1 })[w] || 0 },
+    pb: { N: 69, k: 5, RN: 26, cost: 2, odds: C(69, 5) * 26, prize: (w, r) => r ? ({ 5: 0, 4: 50000, 3: 100, 2: 7, 1: 4, 0: 4 })[w] : ({ 5: 1e6, 4: 100, 3: 7 })[w] || 0 },
+  };
+
+  function expectedReturn(g) {
+    let ev = 0; const N = g.N, k = g.k, tot = C(N, k);
+    for (let w = 0; w <= k; w++) { const h = C(k, w) * C(N - k, k - w) / tot; ev += g.RN ? h * (g.prize(w, 1) / g.RN + g.prize(w, 0) * (g.RN - 1) / g.RN) : h * g.prize(w); }
+    return ev / g.cost;
+  }
+
+  function run(gameId, draws, opt) {
+    opt = Object.assign({ hotWindow: 50, warmup: 200, seed: 11 }, opt || {});
+    const g = GAMES[gameId], T = draws.length;
+    const white = runPool(draws.map(d => d.w), g.N, g.k, opt);
+    const red = g.RN ? runPool(draws.map(d => d.r), g.RN, 1, Object.assign({}, opt, { seed: opt.seed + 101 })) : null;
+    const { mu, v } = hyper(g.N, g.k);
+    const n = T - opt.warmup;
+    const res = MODELS.map(m => {
+      let sumW = 0, rh = 0, three = 0, prize = 0, jack = 0; const cum = new Float32Array(n);
+      for (let t = opt.warmup; t < T; t++) {
+        const pk = white.picks[m.id][t]; let w = 0; for (const x of pk) if (draws[t].w.includes(x)) w++;
+        let r = 0; if (red) { r = red.picks[m.id][t][0] === draws[t].r[0] ? 1 : 0; rh += r; }
+        sumW += w; if (w >= 3) three++; const pz = red ? g.prize(w, r) : g.prize(w); prize += pz; if (w === 5 && (!red || r)) jack++;
+        cum[t - opt.warmup] = sumW - (t - opt.warmup + 1) * mu;
+      }
+      const z = (sumW - n * mu) / Math.sqrt(n * v);
+      const next = { w: white.picks[m.id][T], r: red ? red.picks[m.id][T] : null };
+      return { id: m.id, name: m.name, desc: m.desc, claim: white.claim[m.id], claimR: red ? red.claim[m.id] : null, ci: 1.96 * Math.sqrt(v / n) / mu, avg: sumW / n, z, p: 2 * (1 - normCdf(Math.abs(z))), lift: sumW / (n * mu) - 1, three, redHits: rh, ret: prize / (n * g.cost), jack, cum, next, skillW: white.skill[m.id], skillR: red ? red.skill[m.id] : null };
+    });
+    // expected counts for a random ticket
+    const tot = C(g.N, g.k); let p3 = 0; for (let w = 3; w <= g.k; w++) p3 += C(g.k, w) * C(g.N - g.k, g.k - w) / tot;
+    const E = { avg: mu, sd: Math.sqrt(v), three: n * p3, redHits: red ? n / g.RN : null, ret: expectedReturn(g) };
+    // fairness: chi-square on all draws
+    const chi = chiTest(white.total, T * g.k / g.N, g.N, g.k);
+    const chiR = red ? chiTest(red.total, T / g.RN, g.RN, 1) : null;
+    return { gameId, g, n, T, warmup: opt.warmup, models: res, E, white, red, chi, chiR, first: draws[0], firstTested: draws[opt.warmup].date, lastDraw: draws[T - 1] };
+  }
+
+  // k balls drawn without replacement per draw: each count's variance is E(1 - k/N), not E, so Pearson's X^2 averages N - k
+  // instead of N - 1. Rescaling by (N - 1)/(N - k) makes it chi-square with N - 1 df (otherwise p-values run too high).
+  function chiTest(counts, E, N, k) { let x = 0; for (let i = 1; i <= N; i++) x += (counts[i] - E) ** 2 / E; x *= (N - 1) / (N - (k || 1)); return { x, df: N - 1, p: gammaQ((N - 1) / 2, x / 2) }; }
+
+  function normCdf(x) { const t = 1 / (1 + 0.2316419 * Math.abs(x)); const d = 0.3989423 * Math.exp(-x * x / 2); const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274)))); return x > 0 ? 1 - p : p; }
+  function lgamma(x) { const c = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5]; let y = x, tmp = x + 5.5; tmp -= (x + 0.5) * Math.log(tmp); let s = 1.000000000190015; for (const v of c) s += v / ++y; return -tmp + Math.log(2.5066282746310005 * s / x); }
+  function gammaQ(a, x) { // regularized upper incomplete gamma
+    if (x < a + 1) { let sum = 1 / a, del = sum, ap = a; for (let n = 0; n < 500; n++) { ap++; del *= x / ap; sum += del; if (Math.abs(del) < Math.abs(sum) * 1e-12) break; } return 1 - sum * Math.exp(-x + a * Math.log(x) - lgamma(a)); }
+    let b = x + 1 - a, c = 1e300, d = 1 / b, h = d; for (let i = 1; i < 500; i++) { const an = -i * (i - a); b += 2; d = an * d + b; if (Math.abs(d) < 1e-300) d = 1e-300; c = b + an / c; if (Math.abs(c) < 1e-300) c = 1e-300; d = 1 / d; const del = d * c; h *= del; if (Math.abs(del - 1) < 1e-12) break; }
+    return Math.exp(-x + a * Math.log(x) - lgamma(a)) * h;
+  }
+
+  return { parse, run, MODELS, GAMES, C, normCdf, gammaQ };
+})();
+
+</script>
+<script>
+{
+const INFO = {
+  ldl: { name: 'Lucky Day Lotto', file: 'data/luckyday.txt', short: 'Lucky Day', cash: 1100000, jackpot: '$1.1 million', jackpotSub: 'Advertised for the Dec. 17 evening draw; not won since Dec. 6',
+    last: { when: 'Dec. 6, 2026', sub: 'Sunday evening draw (7 19 25 32 44): 2 tickets split it, $375,000 each, one sold in West Dundee and one online' },
+    prior: 'Earlier wins: $1.3 million on Nov. 24 (online) and $1.35 million on Nov. 2 (Carpentersville).',
+    sched: 'Draws daily at 12:40 p.m. and 9:22 p.m. CT', odds: 1221759, cost: 1,
+    source: 'Draw history: Illinois Lottery results, 1,515 drawings from Nov. 20, 2024 to the Dec. 17, 2026 midday draw (the 1-to-45 format; formerly Little Lotto).' },
+  pb: { name: 'Powerball', file: 'data/powerball.txt', short: 'Powerball', cash: 25700000, jackpot: '$60 million', jackpotSub: 'Estimate for Sat., Dec. 19 (cash $25.7 million)',
+    last: { when: 'Dec. 9, 2026', sub: 'Wednesday: won in Oregon on an advertised jackpot of about $128 million (11 19 46 47 60, Powerball 5)' },
+    prior: 'Earlier wins: $847 million on Nov. 4 (New Jersey) and $1.04 billion on Aug. 12 (Illinois).',
+    sched: 'Draws Mon, Wed and Sat at 9:59 p.m. CT', odds: 292201338, cost: 2,
+    source: 'Draw history: New York State open data (Powerball winning numbers), 1,447 drawings from Oct. 7, 2015, when the current 69 and 26 ball format began, to Dec. 16, 2026.' }
+};
+// 200 simulated fair histories per game (same length, same models): how good does the best model look by pure luck?
+const SIM = { ldl: { median: 1.19, p95: 2.60, frac2: 0.165 }, pb: { median: 1.32, p95: 2.43, frac2: 0.16 } };
+const S = { game: 'ldl', model: 'ml', hw: 50, style: 'balanced', seed: 1, tax: 40, sc: 'all', val: { ldl: {}, pb: {} } };
+const RAW = {}, RES = {};
+// filled from data/live.json, which a nightly GitHub workflow rewrites
+const LIVE = { asOf: 'Dec. 17, 2026', mmLast: "Mega Millions' last jackpot was won Dec. 8 in Wood River, Ill. ($783 million).", note: '' };
+function applyLive(L) {
+  if (!L) return;
+  for (const g of ['ldl', 'pb']) { const x = L[g] || {}, I = INFO[g];
+    if (x.cash > 0) I.cash = x.cash; if (x.jackpot) I.jackpot = x.jackpot; if (x.jackpotSub) I.jackpotSub = x.jackpotSub;
+    if (x.last && x.last.when) I.last = x.last; if (x.source) I.source = x.source; }
+  const mm = DRAW.find(d => d.id === 'mm'), lo = DRAW.find(d => d.id === 'lotto');
+  if (L.mm && L.mm.cash > 0) { Object.assign(mm, { cash: L.mm.cash, adv: L.mm.adv, next: L.mm.next }); if (L.mm.last) { mm.last = L.mm.last; LIVE.mmLast = 'Mega Millions: ' + L.mm.last.toLowerCase() + '.'; } }
+  if (L.lotto && L.lotto.cash > 0) Object.assign(lo, { cash: L.lotto.cash, adv: L.lotto.adv, next: L.lotto.next });
+  if (L.asOf) LIVE.asOf = L.asOf;
+  if (L.updated) { const d = new Date(L.updated); if (!isNaN(d)) LIVE.note = ' Draws and jackpots refresh nightly on GitHub; last refresh ' + d.toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT. Scratch-off figures are updated by hand.'; }
+}
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmt = (x, d = 3) => x.toFixed(d);
+const pct = (x, d = 1) => (x >= 0 ? '+' : '−') + Math.abs(x * 100).toFixed(d) + '%';
+const comma = n => n.toLocaleString('en-US');
+const ball = (n, red, sm) => `<span class="ball${red ? ' r' : ''}${sm ? ' sm' : ''}">${n}</span>`;
+// localStorage can be blocked (sandboxed frame, private mode) or full: keep an in-memory copy so added draws still count this visit
+const MEM = {};
+const store = { get(k) { if (k in MEM) return MEM[k]; try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { MEM[k] = v; try { localStorage.setItem(k, v); } catch (e) {} } };
+const MON = ['Jan.', 'Feb.', 'March', 'April', 'May', 'June', 'July', 'Aug.', 'Sept.', 'Oct.', 'Nov.', 'Dec.'];
+const nice = (iso, y) => { const [Y, M, D] = iso.split('-').map(Number); return MON[M - 1] + ' ' + D + (y ? ', ' + Y : ''); };
+
+function nextDraw(game, last) {
+  const [Y, M, D] = last.date.split('-').map(Number); const dt = new Date(Y, M - 1, D);
+  const dn = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  let tag = '';
+  if (game === 'ldl') { if (last.tag === 'midday') tag = 'evening'; else { dt.setDate(dt.getDate() + 1); tag = 'midday'; } }
+  else { do { dt.setDate(dt.getDate() + 1); } while (![1, 3, 6].includes(dt.getDay())); }
+  const iso = dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+  return { v: nice(iso) + (tag ? ', ' + tag : ''), day: dn[dt.getDay()], iso, tag, mo: dt.getMonth() + 1, dom: dt.getDate() };
+}
+
+// saved draws, oldest first, without duplicates or anything not newer than the built-in history
+// (older versions of this page could save same-day midday/evening draws out of order)
+function extraLines(game) {
+  const base = RAW[game], lastBase = drawOrder(base.slice(base.lastIndexOf('\n') + 1).split(/\s+/)[0]), seen = new Set(), key = l => drawOrder(l.split(/\s+/)[0]);
+  return (store.get('lottolab-extra-' + game) || '').split('\n').map(l => l.trim()).filter(l => { const k = key(l); if (!l || k <= lastBase || seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => key(a) < key(b) ? -1 : 1);
+}
+function compute(game) {
+  const extra = extraLines(game).join('\n');
+  const draws = LOTTO.parse(RAW[game] + '\n' + extra, game);
+  RES[game] = LOTTO.run(game, draws, { hotWindow: S.hw });
+}
+
+function renderStatus() {
+  const I = INFO[S.game], R = RES[S.game], L = R.lastDraw, nd = nextDraw(S.game, L);
+  $('status').innerHTML = [
+    ['Jackpot now', I.jackpot, I.jackpotSub],
+    ['Jackpot last won', I.last.when, I.last.sub],
+    ['Latest draw', `<span class="balls" style="margin-top:4px">${L.w.map(n => ball(n, 0, 1)).join('')}${L.r ? ball(L.r[0], 1, 1) : ''}</span>`, nice(L.date, 1) + (L.tag ? ' ' + L.tag : '')],
+    ['Next draw', esc(nd.v), nd.day + '. ' + I.sched],
+  ].map(([k, v, s]) => `<div><div class="k">${k}</div><div class="v">${v}</div><div class="s">${esc(s)}</div></div>`).join('');
+}
+
+
+// ---------- crowd popularity: which numbers other players pick ----------
+// Weights follow a study of 5.1 million Dutch Lotto tickets (6 of 1-45, Wang et al. 2016): 11 and 7 picked ~24% more than chance,
+// 37 and 38 ~22% less, 1-12 and 1-31 (dates) favored, numbers in the draw date ~10% more, evenly spaced patterns far over-picked.
+function popWeights(N) {
+  const w = [0];
+  for (let n = 1; n <= N; n++) w.push(n <= 12 ? 1.12 : n <= 31 ? 1.03 : n <= 36 ? 0.88 : n <= 45 ? 0.83 : 0.86);
+  const fav = { 3: 1.17, 5: 1.17, 7: 1.24, 8: 1.17, 11: 1.24 }; for (const k in fav) if (+k <= N) w[k] = fav[k];
+  if (N >= 38) { w[37] = 0.77; w[38] = 0.79; }
+  const mean = w.slice(1).reduce((a, b) => a + b, 0) / N; return w.map((v, i) => i ? v / mean : 0);
+}
+const POP = { ldl: { w: popWeights(45) }, pb: { w: popWeights(69), r: popWeights(26) } };
+function patternFactor(t) {
+  const d = t.slice(1).map((x, i) => x - t[i]);
+  if (d.every(x => x === d[0])) return 40;
+  let run = 1, best = 1; d.forEach(x => { run = x === 1 ? run + 1 : 1; best = Math.max(best, run); });
+  let f = best >= 4 ? 3 : best === 3 ? 1.5 : 1;
+  if (t.every(x => x % 10 === t[0] % 10)) f *= 5;
+  return f;
+}
+const dateFactor = (t, nd) => t.reduce((a, x) => a * (x === nd.dom || x === nd.mo ? 1.1 : 1), 1);
+function rng(seed) { let s = seed >>> 0; return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const randTicket = (R, N, k) => { const a = []; while (a.length < k) { const x = 1 + Math.floor(R() * N); if (!a.includes(x)) a.push(x); } return a.sort((x, y) => x - y); };
+const ZC = {};
+function rawPop(game, t, r, nd) { const P = POP[game]; let v = t.reduce((a, x) => a * P.w[x], 1) * patternFactor(t) * dateFactor(t, nd); if (r) v *= P.r[r[0]]; return v; }
+// relative popularity of a ticket: 1 = an average ticket, 2 = picked twice as often as average
+function ticketPop(game, t, r, nd) {
+  const key = game + nd.iso;
+  if (!ZC[key]) { const R = rng(99), N = game === 'ldl' ? 45 : 69; let z = 0; for (let i = 0; i < 20000; i++) z += rawPop(game, randTicket(R, N, 5), game === 'pb' ? [1 + Math.floor(R() * 26)] : null, nd); ZC[key] = z / 20000; }
+  return rawPop(game, t, r, nd) / ZC[key];
+}
+function curTicket() {
+  const R = RES[S.game], m = R.models.find(x => x.id === S.model), nd = nextDraw(S.game, R.lastDraw), P = POP[S.game], isPB = !!R.red;
+  if (S.style === 'model') return { w: m.next.w, r: m.next.r, nd };
+  const N = R.g.N, k = R.g.k, base = k / N, PW = R.white.probsNext[S.model];
+  if (S.style === 'crowd') {
+    const G = rng(S.seed * 7919 + (isPB ? 3 : 1)); let best = null, bv = 1e9;
+    for (let i = 0; i < 3000; i++) { const t = randTicket(G, N, k), r = isPB ? [1 + Math.floor(G() * 26)] : null, v = ticketPop(S.game, t, r, nd); if (v < bv) { bv = v; best = { w: t, r }; } }
+    return { ...best, nd };
+  }
+  // balanced: maximize the model's odds for the ticket and the share you'd keep, equally weighted
+  const sc = [0]; for (let i = 1; i <= N; i++) sc.push(Math.log(PW[i] / base) - Math.log(P.w[i]));
+  const pool = Array.from({ length: N }, (_, i) => i + 1).sort((a, b) => sc[b] - sc[a]).slice(0, 16).sort((a, b) => a - b);
+  let best = null, bs = -1e9; const t = [];
+  (function rec(st) { if (t.length === k) { const v = t.reduce((a, x) => a + sc[x], 0) - Math.log(patternFactor(t)) - Math.log(dateFactor(t, nd)); if (v > bs) { bs = v; best = t.slice(); } return; } for (let i = st; i < pool.length; i++) { t.push(pool[i]); rec(i + 1); t.pop(); } })(0);
+  let r = null; if (isPB) { const PR = R.red.probsNext[S.model]; let bv = -1e9; for (let i = 1; i <= 26; i++) { const v = Math.log(PR[i] * 26) - Math.log(P.r[i]); if (v > bv) { bv = v; r = [i]; } } }
+  return { w: best, r, nd };
+}
+
+// ---------- ticket value ----------
+const shareKept = lam => lam < 1e-9 ? 1 : (1 - Math.exp(-lam)) / lam;
+const salesRule = (game, J, tag) => game === 'ldl' ? Math.round((tag === 'midday' ? 85000 : 125000) * (1 + J / 1e6) / 1000) * 1000 : 12000000;
+function valIn(game) {
+  const V = S.val[game], I = INFO[game], nd = nextDraw(game, RES[game].lastDraw);
+  const J = V.J != null ? V.J : I.cash, T = S.tax, Sx = V.S != null ? V.S : salesRule(game, J, nd.tag);
+  return { J, T, Sx, nd };
+}
+function ticketValue(game, rho, J, T, Sx) {
+  const R = RES[game], C = R.g.odds, cost = R.g.cost, lam = Math.max(0, Sx - 1) / C * rho, sh = shareKept(lam);
+  const jack = J * (1 - T / 100) * sh / C / cost;
+  return { small: R.E.ret, jack, total: R.E.ret + jack, sh, lam };
+}
+function breakEven(game, rho, T, nd, fixedS) {
+  let lo = 0, hi = 5e10;
+  const val = J => ticketValue(game, rho, J, T, fixedS != null ? fixedS : salesRule(game, J, nd.tag)).total;
+  // when sales grow with the jackpot, sharing can cap the value below $1: then no jackpot breaks even
+  if (val(hi) < 1) return Infinity;
+  for (let i = 0; i < 80; i++) { const mid = (lo + hi) / 2; if (val(mid) >= 1) hi = mid; else lo = mid; }
+  return hi;
+}
+const money = x => !isFinite(x) ? 'never' : x >= 1e9 ? '$' + (x / 1e9).toFixed(2) + ' billion' : x >= 1e6 ? '$' + (x / 1e6).toFixed(x >= 1e7 ? 0 : 1) + ' million' : '$' + comma(Math.round(x / 1000) * 1000);
+const cents = x => x >= 1 ? '$' + x.toFixed(2) : Math.round(x * 100) + '¢';
+function renderValue(tk) {
+  const game = S.game, R = RES[game], I = INFO[game], isPB = !!R.red, { J, T, Sx, nd } = valIn(game), V = S.val[game];
+  const rho = ticketPop(game, tk.w, tk.r, nd), v = ticketValue(game, rho, J, T, Sx), avg = ticketValue(game, 1, J, T, Sx);
+  $('valTitle').textContent = `What this ${I.short} ticket is worth at today's jackpot`;
+  $('vBig').innerHTML = `${cents(v.total)} <small>back per $1, on average</small>`;
+  const sc = 100 / Math.max(1.15, v.total * 1.1), pctW = x => (x * sc).toFixed(1) + '%';
+  $('vBar').innerHTML = `<i class="s1" style="left:0;width:${pctW(v.small)}"></i><i class="s2" style="left:${pctW(v.small)};width:${pctW(v.jack)}"></i><span class="one" style="left:${pctW(1)}"></span>`;
+  $('vKey').innerHTML = `<span><b style="background:var(--ink)"></b>Smaller prizes ${cents(v.small)}</span><span><b style="background:var(--red)"></b>Jackpot, after tax and sharing ${cents(v.jack)}</span><span>Dashed line: $1, break-even</span>`;
+  const fixS = isPB || V.Sedit, be = breakEven(game, rho, T, nd, fixS ? Sx : null);
+  const beTxt = isFinite(be) ? `It would only break even with a cash jackpot of about <strong>${money(be)}</strong>${fixS ? ' at this many tickets sold (big jackpots sell far more tickets, which raises it further)' : ''}.` : fixS ? `It would need a cash jackpot above <strong>$50 billion</strong> to break even at this many tickets sold.` : `<strong>No jackpot would make it break even</strong> at these settings: as the jackpot grows, ticket sales grow with it, and the share this ticket would keep shrinks too fast.`;
+  $('vNote').innerHTML = `Each $${R.g.cost} ticket loses about ${cents(R.g.cost * (1 - v.total))} on average at these settings. If this ticket wins, it expects to share the jackpot with ${v.lam.toFixed(2)} other tickets and keep ${(v.sh * 100).toFixed(0)}% of it. ${beTxt}`;
+  const setIf = (id, val) => { const el = $(id); if (document.activeElement !== el) el.value = comma(Math.round(val)); };
+  setIf('vJ', J); if (document.activeElement !== $('vT')) $('vT').value = T; setIf('vS', Sx);
+  $('vSHint').textContent = isPB ? 'About 12 million at a $20 million jackpot, from the Nov. 7 winner counts. Billion-dollar runs sell many times more.' : `Estimated from recent Illinois winner counts: about ${nd.tag === 'midday' ? '110,000 to 210,000 midday' : '215,000 to 285,000 evening'} tickets, more as the jackpot grows.`;
+  // comparison rows
+  const bday = { w: [3, 7, 11, 19, 25], r: isPB ? [7] : null };
+  const rows = [['This ticket', tk, rho], ['Average ticket', null, 1], ['Birthday-style ticket', bday, ticketPop(game, bday.w, bday.r, nd)]];
+  $('vCmp').innerHTML = `<thead><tr><th>Ticket</th><th>Crowd popularity</th><th>Other winners if it hits</th><th>Share of jackpot kept</th><th>Back per $1</th></tr></thead><tbody>` +
+    rows.map(([l, t, rr]) => { const x = ticketValue(game, rr, J, T, Sx); return `<tr><td>${t ? `<span class="balls">${t.w.map(n => ball(n, 0, 1)).join('')}${t.r ? ball(t.r[0], 1, 1) : ''}</span>` : '<span class="muted">Any random quick pick</span>'}<div class="small muted">${l}</div></td><td>${rr.toFixed(2)}×</td><td>${x.lam.toFixed(2)}</td><td>${(x.sh * 100).toFixed(0)}%</td><td><strong>${cents(x.total)}</strong></td></tr>`; }).join('') + '</tbody>';
+  $('vCap').textContent = `All three tickets have exactly the same 1 in ${comma(I.odds)} chance to win. Crowd popularity estimates how often other players hold the same numbers (1.00× is average), from a study of 5.1 million Dutch Lotto tickets that use the same 1 to 45 numbers as Lucky Day, adjusted for this draw's date (${nice(nd.iso)}). Illinois players may differ somewhat. Smaller prizes are shown before tax.`;
+  $('popTitle').textContent = `How often players pick each ${isPB ? 'white ball' : 'number'} (estimated)`;
+  $('popCap').textContent = `1.00× is average. Players lean toward 1 to 12 and 1 to 31 (birthdays and dates) and favorites like 7 and 11; the high numbers are the least picked. Red bars are this ticket's numbers. Picking unpopular numbers doesn't change your odds, only how many people you'd split with.`;
+  drawPop(tk);
+  renderScore(tk);
+}
+function drawPop(tk) {
+  const s = $('popSvg'), R = RES[S.game]; if (!R || !tk) return; const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const N = R.g.N, w = POP[S.game].w, l = 44, r = 8, t = 12, b = 24, bw = (W - l - r) / N, show = axisNums(N, W - l - r);
+  const mx = Math.max(...w.slice(1)) * 1.05, mn = Math.min(...w.slice(1)) * 0.9, y = v => t + (H - t - b) * (1 - (v - mn) / (mx - mn));
+  let g = [mn, 1, mx].map(v => (v === 1 ? '' : hl(l, W - r, y(v), 'gl')) + tx(l - 6, y(v) + 4, v.toFixed(2) + '×', 'end')).join('');
+  for (let i = 1; i <= N; i++) { const x = l + (i - 1) * bw, on = tk.w.includes(i); g += `<rect x="${(x + bw * 0.15).toFixed(1)}" y="${y(w[i]).toFixed(1)}" width="${Math.max(1, bw * 0.7).toFixed(1)}" height="${Math.max(0, H - b - y(w[i])).toFixed(1)}" class="bar ${on ? 'on' : 'ink'}"><title>${i}: ${w[i].toFixed(2)}× as popular as average</title></rect>`; if (show(i) || on) g += tx(x + bw / 2, H - 7, i, 'middle', on ? 'on' : ''); }
+  g += hl(l, W - r, y(1), 'fairln');
+  s.innerHTML = g;
+}
+
+
+// ---------- best value today across Illinois draw games ----------
+// Mega Millions: $5 ticket, 5 of 70 + 1 of 24, built-in 2X-10X multiplier (average 3X): smaller prizes return $1.12 per ticket.
+const DRAW = [
+  { id: 'ldl', name: 'Lucky Day Lotto', floor: 100000 },   // jackpots start at $100,000, paid in cash
+  { id: 'pb', name: 'Powerball', floor: 8400000 },   // a $20 million starting jackpot is about $8.4 million cash
+  { id: 'mm', name: 'Mega Millions', cost: 5, odds: 290472336, small: 1.1185 / 5, cash: 29600000, adv: '$70 million', tickets: 2500000, floor: 20900000, next: 'Fri, Dec. 18', last: 'Won Dec. 8 in Wood River, Ill. ($783 million)' },
+  // Illinois Lotto: $2 a line, 6 of 50, plus two $1 million Lotto Million draws. Smaller prizes ($2, $5, and pari-mutuel 4/6 and 5/6 pools
+  // from the Dec. 7 draw, about 193,000 tickets) plus the two $1 million draws return about 54 cents per $2 line. Cash value estimated at 45%.
+  { id: 'lotto', name: 'Illinois Lotto', cost: 2, odds: 15890700, small: 0.5436 / 2, cash: 5150000 * 0.45, adv: '$5.15 million', tickets: 193000, floor: 2000000 * 0.45, next: 'Thu, Dec. 17', last: '' },
+];
+function drawRow(d) {
+  const T = S.tax;
+  if (d.id === 'ldl' || d.id === 'pb') {
+    const R = RES[d.id], I = INFO[d.id], { J, Sx, nd } = valIn(d.id), v = ticketValue(d.id, 1, J, T, Sx);
+    const fixS = d.id === 'pb' || S.val[d.id].Sedit, v0 = ticketValue(d.id, 1, d.floor, T, fixS ? Sx : salesRule(d.id, d.floor, nd.tag)).total;
+    return { id: d.id, short: I.short, floor: d.floor, back0: v0, name: d.name, next: nd.day.slice(0, 3) + ', ' + nd.v, adv: I.jackpot, cash: J, cost: R.g.cost, odds: R.g.odds, back: v.total, be: breakEven(d.id, 1, T, nd, d.id === 'pb' || S.val[d.id].Sedit ? Sx : null), last: I.last.when };
+  }
+  const lam = Math.max(0, d.tickets - 1) / d.odds, sh = shareKept(lam), val = c => d.small + c * (1 - T / 100) * sh / d.odds / d.cost;
+  let lo = 0, hi = 5e10; for (let i = 0; i < 80; i++) { const m = (lo + hi) / 2; if (val(m) >= 1) hi = m; else lo = m; }
+  return { id: d.id, short: d.name, floor: d.floor, back0: val(d.floor), name: d.name, next: d.next, adv: d.adv, cash: d.cash, cost: d.cost, odds: d.odds, back: val(d.cash), be: val(hi) >= 1 ? hi : Infinity, last: d.last };
+}
+function renderBest() {
+  const rows = DRAW.map(drawRow).sort((a, b) => b.back - a.back);
+  $('bestTbl').innerHTML = `<thead><tr><th>Game</th><th>Next draw</th><th>Jackpot</th><th>Cash value</th><th>Ticket</th><th>Jackpot odds</th><th>Back per $1</th><th>Break-even cash jackpot</th><th>Play score</th></tr></thead><tbody>` +
+    rows.map((r, i) => `<tr class="${i === 0 ? 'best' : ''}"><td>${esc(r.name)}</td><td>${esc(r.next)}</td><td>${esc(r.adv)}</td><td>${money(r.cash)}</td><td>$${r.cost}</td><td>1 in ${comma(r.odds)}</td><td><strong>${cents(r.back)}</strong></td><td>${isFinite(r.be) ? money(r.be) : 'Out of reach'}</td><td><strong>${playScore(r.back, r.back0)}</strong> ${verdict(playScore(r.back, r.back0)).word}</td></tr>`).join('') + '</tbody>';
+  $('bestCap').textContent = `Uses the ${S.tax}% tax rate from the ticket-value panel and an average ticket's chance of sharing the jackpot. ${S.val.ldl.Sedit ? 'Break-even assumes today\u2019s ticket sales' : 'Lucky Day\u2019s break-even lets ticket sales grow with the jackpot; the others assume today\u2019s sales'}, and big jackpots sell far more tickets, which pushes those figures higher. Jackpots as of ${LIVE.asOf}; edit Lucky Day and Powerball above to try other figures. ${LIVE.mmLast} Illinois Lotto's cash value is estimated at 45% of the advertised jackpot, and its smaller-prize value includes the two $1 million Lotto Million draws on every line.`;
+}
+
+// ---------- play score: when is a ticket least overpriced? ----------
+// 0 = the game's starting jackpot, 100 = break-even (a ticket returns $1 per $1 after tax and sharing).
+// It measures price only: the odds of winning never change.
+const playScore = (v, v0) => v >= 1 ? 100 : Math.max(0, Math.min(99, Math.round(100 * (v - v0) / (1 - v0))));
+const BANDS = [[0, 25, 'Skip'], [25, 50, 'Poor value'], [50, 70, 'Fair value'], [70, 100, 'Good value']];
+const verdict = s => s >= 100 ? { word: 'Break-even', long: 'Break-even or better' } : { word: BANDS.find(b => s < b[1])[2], long: BANDS.find(b => s < b[1])[2] };
+function renderScore(tk) {
+  const game = S.game, I = INFO[game], R = RES[game], d = DRAW.find(x => x.id === game), row = drawRow(d), sc = playScore(row.back, row.back0), vd = verdict(sc);
+  const { J, T, Sx, nd } = valIn(game), cost = R.g.cost;
+  $('scoreTitle').textContent = `Play score: should you buy ${I.short} today?`;
+  $('sNum').innerHTML = `${sc}<small> / 100</small>`;
+  $('sVerd').textContent = vd.long;
+  $('sSub').textContent = `For the ${nd.v} draw, ${I.jackpot} jackpot. Ticket odds never change; the score is about price.`;
+  const segs = BANDS.map(b => `<i style="flex:${b[1] - b[0]}"><b style="width:${(100 * Math.max(0, Math.min(1, (sc - b[0]) / (b[1] - b[0])))).toFixed(1)}%"></b></i>`).join('');
+  const labs = BANDS.map(b => `<span style="flex:${b[1] - b[0]}">${b[2]}</span>`).join('');
+  $('sGauge').innerHTML = `<div class="segs">${segs}</div><span class="mk" style="left:${Math.min(100, sc)}%"></span><span class="mkl" style="left:${Math.min(92, Math.max(8, sc))}%">${sc}</span><div class="seglab">${labs}</div><div class="ends"><span>0: starting jackpot</span><span>100: break-even</span></div>`;
+  const beTxt = isFinite(row.be) ? `a cash jackpot of about ${money(row.be)}` : 'a jackpot it can\u2019t reach, because bigger jackpots sell more tickets and sharing eats the gain';
+  let why = `${I.short} scores ${sc} because at today\u2019s ${money(J)} cash jackpot an average $${cost} ticket returns about ${cents(row.back)} per $1 after a ${T}% tax and the chance of splitting the prize. On this scale 0 is the ${money(row.floor)} starting jackpot, where a ticket returns about ${cents(row.back0)}, and 100 is break-even, at ${beTxt}.`;
+  if (game === 'pb') why += ' Powerball\u2019s 1 in 292 million odds mean only billion-dollar runs move the score much.';
+  else why += ` Each draw without a winner adds about $50,000, so the score climbs about 3 points a draw until someone wins and it resets to 0.`;
+  $('sWhy').textContent = why;
+  const others = DRAW.map(drawRow).filter(r => r.id !== game).map(r => ({ n: r.short, s: playScore(r.back, r.back0) })).sort((a, b) => b.s - a.s);
+  let note = 'Other games today: ' + others.map(o => `${o.n} ${o.s}`).join(', ') + '.';
+  if (tk) { const rho = ticketPop(game, tk.w, tk.r, nd), mine = playScore(ticketValue(game, rho, J, T, Sx).total, row.back0); if (mine !== sc) note += ` The ticket shown below, which ${rho < 1 ? 'avoids popular numbers' : 'uses popular numbers'}, would score ${mine}, since ${rho < 1 ? 'you\u2019d split a win with fewer people' : 'you\u2019d split a win with more people'}.`; }
+  $('sNote').textContent = note + ' Even a score of 100 only means the average ticket breaks even; most tickets still lose.';
+}
+
+// ---------- scratch-off ranker ----------
+const SC = [{"g":"7682","p":1,"wk":4,"odds":0,"est":0,"n":"7-11-21","v":[1,2,4,5,10,25,50,100,200,3000],"t":[1709810,1124874,292468,315090,202415,99016,6717,440,451,75],"u":[1684512,1107670,287826,310111,199155,97378,6599,430,447,74]},{"g":"7675","p":1,"wk":11,"odds":4.4,"est":0,"n":"HOLIDAY CA$H","v":[1,2,3,4,5,7,9,10,15,20,25,30,50,75,100,500],"t":[883623,500357,180986,106505,106484,42612,21313,31924,21268,21323,14219,2269,1700,284,918,175],"u":[440650,243052,86535,50652,49786,19670,9778,14673,9579,9586,6325,999,760,127,403,71]},{"g":"7647","p":1,"wk":42,"odds":4.97,"est":0,"n":"EMERALDS","v":[1,2,5,10,20,25,50,100,500,1000,50000],"t":[819477,660240,182124,91062,45531,29150,3967,1159,60,12,3],"u":[240128,183978,47155,21804,10373,6563,870,232,10,4,1]},{"g":"7642","p":1,"wk":47,"odds":4.76,"est":0,"n":"LOOSE CHANGE BOOST","v":[1,2,3,4,5,6,10,15,25,50,75,100,500,1000],"t":[517267,367424,82497,67478,97435,37459,45003,22481,19001,2008,197,634,50,25],"u":[188128,132776,29250,23975,34280,13420,15562,7892,6497,687,68,217,18,11]},{"g":"7643","p":1,"wk":47,"odds":0,"est":0,"n":"7-11-21","v":[1,2,4,5,10,25,50,100,200,3000],"t":[1709772,1124726,292523,315046,202429,99034,6778,457,453,75],"u":[282142,158804,35573,36806,20387,8987,600,39,35,8]},{"g":"7634","p":1,"wk":51,"odds":4.97,"est":0,"n":"5X XTRA","v":[1,2,3,5,10,20,25,50,100,500,1000,20000],"t":[754724,560744,107789,150961,97045,32342,25812,4142,1068,60,12,6],"u":[308621,224130,39853,58438,36270,11812,9198,1460,392,18,5,2]},{"g":"7684","p":2,"wk":3,"odds":4.41,"est":0,"n":"2027","v":[2,4,5,6,10,20,25,27,40,50,100,227,500,2027,27777],"t":[279862,254420,127256,76326,76342,19062,15051,6354,2406,6993,1766,155,75,8,4],"u":[236502,214181,106738,64059,63848,15897,12531,5288,2013,5791,1463,127,59,7,3]},{"g":"7676","p":2,"wk":11,"odds":4.27,"est":0,"n":"REINDEER RICHES","v":[2,4,5,6,10,20,25,50,100,500,2000,50000],"t":[479484,399570,199714,119871,119708,30067,42190,10455,2750,76,10,4],"u":[309321,253053,125433,75039,74194,18578,25799,6291,1692,44,8,3]},{"g":"7655","p":2,"wk":20,"odds":4.62,"est":0,"n":"ADD IT UP","v":[2,4,5,10,15,20,25,50,75,100,500,1000,20000],"t":[287314,239463,113753,53862,29917,17973,25154,6585,2090,1872,59,23,4],"u":[86598,67760,31487,14363,7895,4750,6564,1640,557,476,13,8,1]},{"g":"7648","p":2,"wk":42,"odds":4.49,"est":0,"n":"RUBIES","v":[2,4,5,6,10,20,25,50,100,500,3000,100000],"t":[538956,409094,99768,79832,109726,39943,34243,18750,3265,90,30,3],"u":[113989,79759,19195,14683,20109,6818,5672,3071,562,11,2,1]},{"g":"7635","p":2,"wk":51,"odds":4.45,"est":0,"n":"10X XTRA","v":[2,4,5,6,10,20,25,50,100,500,5000,50000],"t":[611092,455320,215659,95858,119836,47929,47883,19184,3954,120,20,4],"u":[275804,197159,91389,39696,50276,19620,19297,7708,1562,47,7,3]},{"g":"7632","p":2,"wk":55,"odds":4.45,"est":0,"n":"MONOPOLY","v":[2,4,5,6,10,12,15,20,25,30,50,100,200,500,2000,20000],"t":[538109,461244,208682,43927,87854,32921,11006,32932,45065,4918,10453,3013,1095,150,35,4],"u":[247150,206940,92764,19460,38285,14335,4773,14061,19151,2064,4324,1233,464,57,16,3]},{"g":"7680","p":3,"wk":7,"odds":4.09,"est":0,"n":"WINTER WORDS","v":[3,5,6,9,10,12,15,18,20,21,25,30,35,36,42,50,60,70,72,75,100,120,200,500,700,7000,70000],"t":[258664,137375,161665,64666,40376,32333,24290,17789,10752,10790,8095,6742,1346,2680,1352,5369,1075,801,537,1082,1337,263,267,271,60,6,3],"u":[167474,88055,103504,41059,25644,20466,15471,11234,6777,6768,5064,4260,875,1624,837,3359,669,503,333,672,832,160,170,175,45,4,3]},{"g":"7662","p":3,"wk":24,"odds":3.49,"est":0,"n":"BONUS WORD CROSSWORD","v":[3,5,6,8,10,20,25,30,50,100,200,1000,2000,50000],"t":[1247467,671770,287877,95959,191940,71944,95955,48032,29543,5607,2009,77,80,8],"u":[716110,376398,159740,52838,107591,40545,52713,26723,16538,3050,1063,46,47,4]},{"g":"7651","p":3,"wk":33,"odds":3.85,"est":0,"n":"LOTERIA","v":[3,5,8,10,15,20,25,30,35,50,100,250,500,1000,80000],"t":[458496,285277,71306,81534,71317,30558,28892,13586,1710,13609,2014,338,104,32,4],"u":[99658,59777,13715,16542,13398,5522,5439,2344,305,2417,380,74,23,9,0]},{"g":"7685","p":5,"wk":3,"odds":4.09,"est":0,"n":"THE PRICE IS RIGHT","v":[5,10,15,20,25,50,100,200,500,1000,5000,10000,600000],"t":[736206,427077,235684,132459,95944,84176,14129,2636,934,88,15,10,3],"u":[662999,383313,211223,118609,85878,75193,12562,2344,824,85,13,8,2]},{"g":"7677","p":5,"wk":11,"odds":3.86,"est":0,"n":"WINTER WINNINGS","v":[5,10,15,20,25,50,75,100,125,250,500,1000,10000,250000],"t":[539015,389255,79850,79850,82063,48485,9587,11161,1187,792,717,50,10,3],"u":[289919,205020,41641,41317,42593,24879,4907,5749,609,410,376,30,6,1]},{"g":"7671","p":5,"wk":16,"odds":4.24,"est":0,"n":"IN THE GREEN","v":[5,10,15,20,25,30,50,75,100,125,250,300,500,1000,10000,500000],"t":[459048,329326,79759,109732,84500,11141,41874,3987,8779,396,401,387,1357,40,6,3],"u":[255830,181753,43662,59910,46072,6085,22851,2137,4783,221,218,221,758,25,3,1]},{"g":"7669","p":5,"wk":20,"odds":3.99,"est":0,"n":"GALAXY BLAST","v":[5,10,20,25,50,75,100,125,250,500,1000,10000,555555],"t":[624147,561699,149803,86352,47900,12757,13548,4480,899,690,55,12,3],"u":[244427,211107,55360,32427,17395,4480,4841,1594,318,240,20,3,3]},{"g":"7663","p":5,"wk":24,"odds":3.93,"est":0,"n":"$100,000 CROSSWORD","v":[5,10,15,20,25,50,75,100,200,300,500,1000,10000,100000],"t":[1438416,1078812,479472,239736,201562,159386,16815,41918,1922,966,1816,120,24,12],"u":[856591,631740,278631,138543,116788,92181,9717,24103,1105,564,1034,79,14,7]},{"g":"7652","p":5,"wk":38,"odds":5.23,"est":0,"n":"MONEY RUSH","v":[10,15,20,25,50,75,100,125,150,200,250,500,1000,5000,10000,400000],"t":[578656,79822,109782,99856,27773,3984,7578,2012,1988,3589,395,687,100,15,4,3],"u":[103658,13100,18745,16760,4695,629,1235,358,301,522,56,117,24,1,1,1]},{"g":"7658","p":5,"wk":38,"odds":3.99,"est":0,"n":"7X BINGO MULTIPLIER","v":[5,10,15,20,25,30,50,60,75,100,125,150,200,350,500,1000,20000,200000],"t":[1349174,1119520,258354,287033,231424,36633,94693,23000,8599,24710,4615,4603,4598,677,1708,123,18,8],"u":[661362,540255,123906,137115,109814,17532,44794,10957,4034,11791,2147,2178,2182,318,822,64,7,4]},{"g":"7645","p":5,"wk":46,"odds":4.28,"est":0,"n":"ELECTRIC CA$H","v":[5,10,15,20,25,50,75,100,125,500,1000,10000,400000],"t":[438975,339188,79842,109757,79821,46149,9601,13985,1204,644,80,9,3],"u":[105029,76815,17608,23885,17181,9740,1975,2934,233,127,17,3,1]},{"g":"7636","p":5,"wk":51,"odds":4.28,"est":0,"n":"25X XTRA","v":[5,10,15,20,25,50,75,100,125,500,1000,10000,500000],"t":[801979,619771,145877,200472,138690,94825,14602,26991,2178,1155,90,11,4],"u":[260296,191677,44233,60300,41297,27971,4239,8018,668,331,30,4,1]},{"g":"7601","p":5,"wk":94,"odds":0,"est":0,"n":"MORE MONEY","v":[5,10,20,25,50,75,100,200,250,300,400,500,1000,5000,10000,20000,50000,400000],"t":[438460,438460,119580,44238,32577,5813,21510,1585,795,879,239,639,50,10,10,2,6,3],"u":[88622,84647,22454,8120,6159,1082,4026,300,149,161,39,127,6,1,1,1,1,1]},{"g":"7681","p":10,"wk":7,"odds":3.66,"est":0,"n":"SNOWFLAKE TRIPLER","v":[10,20,25,30,50,100,200,300,500,1000,5000,50000,600000],"t":[419054,329114,29991,80693,73174,35886,5402,4783,1441,210,36,6,3],"u":[283331,220434,20182,53824,48830,23988,3605,3194,965,149,27,5,2]},{"g":"7678","p":10,"wk":11,"odds":3.62,"est":0,"n":"TREEMENDOUS CASH","v":[10,20,25,30,50,100,200,300,500,1000,5000,50000,500000],"t":[382792,143547,81312,71706,74632,33853,2174,1444,1312,140,30,5,3],"u":[212275,78004,44405,38714,40333,18405,1213,790,727,86,14,4,3]},{"g":"7672","p":10,"wk":16,"odds":3.85,"est":0,"n":"LIQUID ASSETS","v":[10,20,30,50,100,200,300,500,1000,5000,10000,600000],"t":[373590,390610,137606,90873,55927,4752,1685,2022,166,36,10,3],"u":[204757,210519,74001,48675,29949,2578,871,1079,103,22,5,1]},{"g":"7654","p":10,"wk":20,"odds":3.49,"est":0,"n":"SAPPHIRE 10S","v":[10,20,25,30,40,50,100,200,500,1000,5000,50000,600000],"t":[475216,407328,69485,54291,28597,78254,46791,4912,2364,180,18,6,3],"u":[268539,228408,38772,30256,15987,43515,25967,2767,1302,113,10,2,1]},{"g":"7664","p":10,"wk":24,"odds":3.69,"est":0,"n":"$250,000 CROSSWORD","v":[10,20,30,40,50,60,100,150,200,500,1000,25000,250000],"t":[1757651,2156928,351707,119813,512671,23987,239641,14422,9639,8153,1680,48,20],"u":[956750,1159850,188155,63966,275987,12823,128916,7724,5216,4375,999,27,12]},{"g":"7660","p":10,"wk":29,"odds":3.59,"est":0,"n":"MILLIONAIRE 7","v":[10,20,25,30,50,100,200,250,500,1000,5000,7777,77777,600000],"t":[459436,361096,65604,80180,78757,37739,6571,5253,1563,180,36,12,4,3],"u":[178784,136178,25010,30043,29475,14059,2489,1951,595,76,19,4,1,1]},{"g":"7659","p":10,"wk":33,"odds":3.65,"est":0,"n":"MONEY MATCH","v":[10,20,25,30,40,50,75,100,200,500,1000,5000,50000,600000],"t":[461202,329430,55961,49482,19795,101647,16496,44396,3274,1865,180,27,6,3],"u":[206439,144173,24470,21466,8616,44163,7156,19324,1445,798,82,17,3,1]},{"g":"7650","p":10,"wk":42,"odds":3.63,"est":0,"n":"DIAMONDS","v":[10,20,30,50,100,200,250,500,1000,5000,100000,1200000],"t":[638984,399365,93852,127935,50716,5955,2589,2274,185,16,4,3],"u":[96094,56345,12469,17664,7006,799,355,312,39,3,0,1]},{"g":"7646","p":10,"wk":46,"odds":3.81,"est":0,"n":"GOLD RUSH SUPREME","v":[10,20,30,40,50,100,200,300,500,1000,5000,10000,100000],"t":[373235,457815,67855,20327,84675,55863,4711,1669,2019,202,36,10,20],"u":[58507,66710,9380,2773,11678,7496,618,228,305,35,7,1,5]},{"g":"7637","p":10,"wk":51,"odds":3.64,"est":0,"n":"50X XTRA","v":[10,20,30,50,100,200,250,500,1000,5000,50000,600000],"t":[838882,659209,156158,215775,80760,12012,5943,4122,330,36,10,3],"u":[279989,211679,49431,68503,25499,3782,1850,1288,114,15,3,2]},{"g":"7631","p":10,"wk":59,"odds":9.49,"est":0,"n":"BONUS BLOWOUT","v":[50,100,500],"t":[739328,347689,13160],"u":[207100,97603,3664]},{"g":"7622","p":10,"wk":68,"odds":3.63,"est":0,"n":"GOLDEN CASINO","v":[10,20,25,30,40,50,75,100,200,500,1000,5000,50000,600000],"t":[461062,329330,60953,34157,11841,133480,11848,39461,3457,1627,180,27,6,3],"u":[52999,33734,6220,3455,1143,13004,1154,4035,335,147,28,3,0,1]},{"g":"7587","p":10,"wk":110,"odds":3.69,"est":1,"n":"$250,000 CROSSWORD","v":[10,20,30,40,50,60,100,150,200,500,1000,25000,250000],"t":[2110436,2590350,383631,143903,583154,28751,287505,17295,11496,10536,1152,96,32],"u":[451335,531926,75406,28396,114212,5601,56140,3381,2205,2037,239,21,6]},{"g":"7686","p":20,"wk":3,"odds":3.54,"est":0,"n":"$50,000 PAYDAY","v":[20,40,50,60,100,200,300,400,500,1000,5000,50000],"t":[395865,263910,131955,141693,165251,9221,1468,1328,6588,1488,305,50],"u":[358273,238466,119223,128090,149503,8366,1333,1210,5938,1398,283,46]},{"g":"7679","p":20,"wk":11,"odds":3.11,"est":0,"n":"SNOWFALL MEGA MULTIPLIER","v":[20,40,50,60,100,200,500,1000,10000,600000],"t":[268116,201087,67029,29254,70368,7136,3682,544,29,3],"u":[140127,104207,34685,15171,36427,3656,1900,324,18,1]},{"g":"7673","p":20,"wk":16,"odds":3.88,"est":0,"n":"$2,000,000 MULTIPLIER BONANZA","v":[20,40,50,60,75,100,200,500,1000,5000,20000,100000,1200000],"t":[239800,239800,119900,123754,34433,149838,13511,4181,718,84,27,6,3],"u":[142524,142046,70861,73097,20348,88487,7944,2519,473,53,19,2,2]},{"g":"7668","p":20,"wk":18,"odds":9.68,"est":0,"n":"BIG-TIME BLOWOUT","v":[100,200,300,500,2000],"t":[199136,76714,14400,5984,1152],"u":[99386,38648,7249,3017,635]},{"g":"7661","p":20,"wk":29,"odds":3.2,"est":0,"n":"$3 MILLION VAULT","v":[20,30,50,60,100,200,400,500,1000,5000,25000,100000,1800000],"t":[527592,263796,131898,138603,158346,6924,1321,6324,1141,70,14,3,3],"u":[228789,113204,56372,59430,67792,2985,568,2718,552,36,5,1,3]},{"g":"7657","p":20,"wk":38,"odds":3.71,"est":0,"n":"DOUBLE THE LUCK","v":[20,40,50,60,100,200,400,500,1000,2000,5000,25000,100000,1800000],"t":[431700,287800,143900,89844,183549,14360,3612,7739,953,223,110,16,3,3],"u":[176173,116087,58187,36079,73764,5773,1436,3117,435,98,48,6,1,2]},{"g":"7638","p":20,"wk":51,"odds":3.58,"est":0,"n":"100X XTRA","v":[20,40,50,60,100,200,300,500,1000,5000,25000,100000,1200000],"t":[479649,319766,159883,159627,188606,15959,4010,9232,1883,110,16,5,3],"u":[177081,116432,58223,57721,68161,5829,1434,3320,726,40,7,2,1]},{"g":"7624","p":20,"wk":57,"odds":3.85,"est":0,"n":"$2,000,000 MAXIMUM MULTIPLIER","v":[20,40,50,60,75,100,200,500,1000,5000,20000,100000,1200000],"t":[287756,287756,143878,148373,43194,187261,17238,5034,872,84,27,6,3],"u":[84894,83893,42043,42638,12281,54741,5085,1462,271,25,10,2,0]},{"g":"7665","p":25,"wk":24,"odds":2.96,"est":0,"n":"$1,000,000 CROSSWORD 50X","v":[25,50,75,100,125,150,200,250,300,500,1000,1250,2500,5000,10000,50000,1000000],"t":[809769,584659,237384,114676,18044,18012,18934,5429,3591,11618,1144,445,186,42,48,15,5],"u":[496149,356632,144761,69924,11087,10948,11533,3327,2204,7101,746,299,121,26,32,8,4]},{"g":"7639","p":25,"wk":55,"odds":2.97,"est":0,"n":"$1,000,000 CROSSWORD 50X","v":[25,50,75,100,125,150,200,250,300,500,1000,1250,2500,5000,10000,50000,1000000],"t":[647448,467319,197617,79218,9312,14364,15143,4348,2863,11468,1143,364,143,36,64,12,4],"u":[222116,158227,66630,26623,3199,4794,5137,1439,987,3909,392,131,49,14,21,4,1]},{"g":"7670","p":30,"wk":20,"odds":3.64,"est":0,"n":"$5,000,000 JACKPOT","v":[50,60,90,100,150,300,500,1000,5000,10000,100000,3000000],"t":[479568,239944,74887,156061,7502,13030,14224,2079,72,24,6,3],"u":[349299,174307,54491,113509,5471,9511,10321,1576,51,21,5,3]},{"g":"7653","p":30,"wk":38,"odds":6.91,"est":0,"n":"BLOWOUT X","v":[90,150,300,900,3000],"t":[275862,148533,85920,8827,1513],"u":[111094,60274,34903,4012,667]},{"g":"7623","p":30,"wk":59,"odds":3.35,"est":0,"n":"ROYAL RICHES","v":[30,50,60,90,100,150,200,250,300,400,500,1000,2000,10000,100000,1800000],"t":[111869,335607,335614,55912,86732,5582,51706,2823,3349,2208,9254,437,134,24,8,3],"u":[35758,105587,105984,17528,27371,1741,16248,885,1061,676,2900,152,49,11,3,1]},{"g":"7599","p":30,"wk":77,"odds":6.91,"est":1,"n":"BLOWOUT X","v":[90,150,300,900,3000],"t":[313392,114843,68805,9315,1707],"u":[52263,19219,11614,1675,296]},{"g":"7590","p":30,"wk":103,"odds":0,"est":0,"n":"200X THE CASH","v":[30,50,60,90,100,200,500,1000,2000,10000,100000,1800000],"t":[335148,670296,167587,83890,251235,43606,24244,3570,420,36,18,3],"u":[59411,118236,29632,14493,44355,7802,4210,708,88,5,1,1]},{"g":"7683","p":50,"wk":7,"odds":6.24,"est":0,"n":"ULTIMATE BLOWOUT","v":[150,250,500,2500,5000],"t":[215613,62931,64684,1795,540],"u":[159315,46616,48247,1439,417]},{"g":"7611","p":50,"wk":85,"odds":0,"est":0,"n":"MILLIONAIRE CLUB","v":[100,200,300,400,500,1000,5000,10000,50000,100000,600000],"t":[1710618,31978,5503,5530,209386,6252,1646,280,70,10,50],"u":[623619,11650,1995,2027,76472,2471,635,114,29,4,20]},{"g":"7575","p":50,"wk":111,"odds":0,"est":0,"n":"$10,000,000 BANKROLL","v":[100,200,300,400,500,1000,5000,10000,50000,600000,6000000],"t":[2292173,41799,7190,7187,278855,10788,2250,450,90,15,3],"u":[523114,9403,1633,1631,63400,2781,542,107,20,4,1]}];
+function scStats(g) {
+  const top0 = g.v.indexOf(Math.max(...g.v));
+  if (!(g.odds > 0)) return { launch: null, now: null, left: g.u[g.v.indexOf(Math.min(...g.v))] / g.t[g.v.indexOf(Math.min(...g.v))], topV: g.v[top0], topU: g.u[top0], topT: g.t[top0] };
+  const printed = g.t.reduce((a, b) => a + b, 0) * g.odds;            // tickets printed = total prizes x overall odds
+  const low = g.v.indexOf(Math.min(...g.v)), left = g.u[low] / g.t[low]; // share of tickets still unsold, from the lowest prize (cashed fastest)
+  const launch = g.v.reduce((a, v, i) => a + v * g.t[i], 0) / printed / g.p;
+  const now = left > 0 ? g.v.reduce((a, v, i) => a + v * g.u[i], 0) / (printed * left) / g.p : 0;
+  const top = g.v.indexOf(Math.max(...g.v));
+  return { launch, now, left, topV: g.v[top], topU: g.u[top], topT: g.t[top] };
+}
+function renderScratch() {
+  if (typeof SC === 'undefined') return;
+  const all = SC.map(g => ({ ...g, ...scStats(g) }));
+  const flt = { all: () => true, low: g => g.p <= 5, high: g => g.p >= 10, live: g => g.topU > 0 };
+  $('scChips').innerHTML = [['all', 'All games'], ['low', '$1 to $5'], ['high', '$10 to $50'], ['live', 'Top prize still left']].map(([k, l]) => `<button data-f="${k}" aria-pressed="${S.sc === k}">${l}</button>`).join('');
+  const rows = all.filter(flt[S.sc]).sort((a, b) => (b.topU > 0) - (a.topU > 0) || (b.now != null) - (a.now != null) || (b.now || 0) - (a.now || 0));
+  const dead = all.filter(g => g.topU === 0), best = all.filter(g => g.topU > 0 && g.now != null).sort((a, b) => b.now - a.now)[0];
+  $('scHead').textContent = (best ? `Best right now: ${best.n} ($${best.p}), paying back about ${Math.round(best.now * 100)}¢ per $1. ` : '') + `${dead.length} of ${all.length} games on sale ${dead.length === 1 ? 'has' : 'have'} no top prize left.`;
+  $('scTbl').innerHTML = `<thead><tr><th class="l">Game</th><th>Price</th><th>Top prize</th><th>Top prizes left</th><th>Back per $1 now</th><th>At launch</th><th>Tickets left (est.)</th><th>Weeks on sale</th></tr></thead><tbody>` +
+    rows.map(g => `<tr class="${g.topU === 0 ? 'dead' : ''}"><td class="l">${esc(g.n)}${g.topU === 0 ? ' <span class="tag hi">No top prize left</span>' : ''}<div class="small muted">Game ${esc(g.g)}</div></td><td>$${g.p}</td><td>${g.topV >= 1e6 ? money(g.topV) : '$' + comma(g.topV)}</td><td>${g.topU} of ${g.topT}</td><td><strong>${g.now == null ? '—' : Math.round(g.now * 100) + '¢'}</strong>${g.est ? '<div class="small muted">odds from earlier run</div>' : ''}</td><td>${g.launch == null ? '—' : Math.round(g.launch * 100) + '¢'}</td><td>${Math.round(g.left * 100)}%</td><td>${g.wk}</td></tr>`).join('') + '</tbody>';
+  $('scCap').textContent = 'From the Illinois Lottery’s unclaimed-prize list and each game’s printed overall odds, as of Dec. 17, 2026. "Back per $1 now" spreads the prizes still unclaimed over the tickets estimated to be unsold, using the lowest prize (cashed fastest) to estimate how many tickets are left. Unclaimed prizes include winning tickets already sold but not cashed yet, so real values run a little lower, especially for older games. A dash means the game\u2019s printed odds weren\u2019t listed on the lottery\u2019s site. Games are sorted with top prizes left first.';
+}
+
+function renderForecast() {
+  const R = RES[S.game], I = INFO[S.game], m = R.models.find(x => x.id === S.model);
+  $('models').innerHTML = R.models.map(x => `<button aria-pressed="${x.id === S.model}" data-m="${x.id}">${esc(x.name)}</button>`).join('');
+  const tk = curTicket(); S.tk = tk;
+  document.querySelectorAll('#styles button[data-s]').forEach(b => { if (b.dataset.s !== 'reroll') b.setAttribute('aria-pressed', b.dataset.s === S.style); });
+  $('reroll').style.display = S.style === 'crowd' ? '' : 'none';
+  $('pickBalls').innerHTML = tk.w.map(n => ball(n)).join('') + (tk.r ? ball(tk.r[0], 1) : '');
+  const P = R.white.probsNext[S.model], base = R.g.k / R.g.N;
+  const styleTxt = { model: ' Shown: the five numbers this model rates highest.', balanced: ' Shown: the model\u2019s favorites, steered away from numbers and patterns other players over-pick, so a win would be shared less.', crowd: ' Shown: a ticket built only to dodge other players\u2019 favorites; it ignores the model, which has no proven edge anyway. Tap New ticket for another.' }[S.style];
+  $('pickNote').innerHTML = `<strong>${esc(m.name)}.</strong> ${esc(m.desc)}${styleTxt}`;
+  renderConfidence(m, P, base, tk);
+  $('probCap').textContent = `Bars: this model's chance for each number to be drawn next (${R.g.N} numbers). Dashed line: the fair chance, ${fmt(base * 100, 1)}%. Red bars, labeled on top, are this ticket's numbers.` + (R.red ? ` Powerball pick: ${tk.r[0]}, which the model gives ${fmt(R.red.probsNext[S.model][tk.r[0]] * 100, 2)}% vs. a fair 3.85%.` : '');
+  drawProb(); renderValue(tk);
+}
+
+function renderConfidence(m, P, base, tk) {
+  const R = RES[S.game], I = INFO[S.game], g = R.g, C = LOTTO.C, isPB = !!R.red;
+  const rb = isPB ? 1 / g.RN : 0, rp = isPB ? tk.r[0] : 0, RP = isPB ? R.red.probsNext[S.model] : null, PW = POP[S.game];
+  // each pick
+  const rows = tk.w.map(n => ({ n, p: P[n], f: base, rec: R.white.recent[n], gap: R.white.gaps[n], pop: PW.w[n], red: 0 }));
+  if (isPB) rows.push({ n: rp, p: RP[rp], f: rb, rec: R.red.recent[rp], gap: R.red.gaps[rp], pop: PW.r[rp], red: 1 });
+  $('pickTable').innerHTML = `<thead><tr><th>Number</th><th>Model says</th><th>Fair chance</th><th>Crowd popularity</th><th>In last ${S.hw} draws</th><th>Draws since seen</th></tr></thead><tbody>` +
+    rows.map(r => `<tr><td>${ball(r.n, r.red, 1)}${r.red ? ' <span class="small muted pbl">Powerball</span>' : ''}</td><td class="big">${fmt(r.p * 100, 1)}%</td><td>${fmt(r.f * 100, 1)}%</td><td>${r.pop.toFixed(2)}×</td><td>${r.rec}×</td><td>${r.gap}</td></tr>`).join('') + '</tbody>';
+  $('pickTabCap').textContent = `"Model says" is the model's chance that each number appears in the next draw. The fair chance is the true one for every number: ${g.k} of ${g.N} balls${isPB ? ', and 1 of 26 for the Powerball' : ''}. Crowd popularity is how often other players pick that number (1.00× is average); it affects how many people you'd split a jackpot with, not your odds.`;
+  // claimed vs. delivered edge
+  const claimE = m.claim / base - 1, del = m.lift, lo = del - m.ci, hi = del + m.ci;
+  const minV = Math.min(lo, -0.1, claimE) - 0.04, maxV = Math.max(hi, claimE, 0.1) + 0.06, pos = v => (v - minV) / (maxV - minV) * 100;
+  const clampL = v => Math.min(90, Math.max(10, pos(v)));
+  $('meter').innerHTML = `<div class="track"></div><div class="ci" style="left:${pos(lo)}%;width:${pos(hi) - pos(lo)}%"></div><div class="zero" style="left:${pos(0)}%"></div><div class="lab z" style="left:${clampL(0)}%">Fair odds</div>` +
+    `<div class="dot" style="left:${pos(del)}%"></div><div class="lab dn" style="left:${clampL(del)}%">Delivered ${pct(del)}</div>` +
+    (m.id === 'rand' ? '' : `<div class="claim" style="left:${pos(claimE)}%"></div><div class="lab up" style="left:${clampL(claimE)}%">Claims ${pct(claimE, 0)}</div>`);
+  const proven = lo > 0;
+  $('grade').textContent = m.id === 'rand' ? 'Baseline: no claim to test' : proven ? 'Edge: unconfirmed, likely luck' : 'Proven edge: none';
+  const redTxt = isPB ? ` Its Powerball picks came up ${m.redHits} times (${fmt(m.redHits / R.n * 100, 2)}%) vs. a fair ${fmt(rb * 100, 2)}%.` : '';
+  $('meterTxt').innerHTML = (m.id === 'rand' ? `Random picks claim no edge. Over ${comma(R.n)} replayed draws they came out ${pct(del)} against the fair expectation, which is what ordinary luck looks like.` :
+    `<strong>${esc(m.name)}</strong> rated its picks ${fmt(claimE * 100, 0)}% more likely than fair, on average. Over ${comma(R.n)} replayed draws, they actually came up ${fmt(m.avg / g.k * 100, 2)}% of the time vs. a fair ${fmt(base * 100, 2)}%: ${pct(del)}, with a 95% range of ${pct(lo)} to ${pct(hi)}.`) + redTxt + ' ' +
+    (m.id === 'rand' ? '' : proven ? `The range sits just above zero, but with 7 models tested one usually does by luck alone. See the note under the backtest.` : `That range includes zero, so the model's confidence isn't earned: treat every number as having the fair ${fmt(base * 100, 1)}% chance.`);
+  // ticket odds
+  const tot = C(g.N, g.k), h = w => C(g.k, w) * C(g.N - g.k, g.k - w) / tot, one = x => '1 in ' + comma(Math.round(1 / x));
+  let tiers;
+  if (isPB) { const pr = 1 / g.RN, nr = 1 - pr; tiers = [[h(5) * pr, '5 + Powerball', 'Jackpot'], [h(5) * nr, '5 numbers', '$1 million'], [h(4) * pr, '4 + Powerball', '$50,000'], [h(4) * nr, '4 numbers', '$100'], [h(3) * pr, '3 + Powerball', '$100'], [h(3) * nr, '3 numbers', '$7'], [h(2) * pr, '2 + Powerball', '$7'], [h(1) * pr, '1 + Powerball', '$4'], [h(0) * pr, 'Powerball only', '$4']]; }
+  else tiers = [[h(5), 'All 5', 'Jackpot'], [h(4), '4 of 5', '$200'], [h(3), '3 of 5', '$15'], [h(2), '2 of 5', '$1']];
+  const anyP = tiers.reduce((a, t) => a + t[0], 0);
+  $('oddsRow').innerHTML = tiers.map(([p, l, z]) => `<div><b>${one(p)}</b><span>${l} · ${z}</span></div>`).join('') + `<div><b>${one(anyP)}</b><span>Any prize</span></div>`;
+  let ratio = 1; tk.w.forEach(n => ratio *= P[n] / base); if (isPB) ratio *= RP[rp] / rb;
+  $('oddsCap').textContent = 'These odds are the same for every ticket, including this one.' + (m.id === 'rand' ? '' : ` Taken at face value, this model's numbers would put the jackpot at roughly ${one(1 / I.odds * ratio)}; its track record says the real figure, ${one(1 / I.odds)}, is the one to believe.`);
+}
+
+function renderBacktest() {
+  const R = RES[S.game], I = INFO[S.game], E = R.E, ms = R.models;
+  const real = ms.filter(x => x.id !== 'rand'), best = real.reduce((a, b) => b.z > a.z ? b : a);
+  const sim = SIM[S.game];
+  const luck = best.z < 2 ? 'well within ordinary luck' : best.z < sim.p95 ? `which looks significant on its own, but the best of 7 models gets there by luck about ${Math.round(sim.frac2 * 100)}% of the time in simulated fair ${I.short} histories` : 'beyond what simulated fair histories usually produce, so worth re-checking as new draws come in';
+  $('btHead').textContent = `Best model: ${best.name} matched ${fmt(best.avg)} numbers per draw vs. ${fmt(E.avg)} for a fair random pick (${pct(best.lift)}), ${luck}.`;
+  const worse = real.filter(x => x.skillW < 0).length, jacks = ms.reduce((a, x) => a + x.jack, 0);
+  $('whyScore').textContent = worse === real.length ? `Every model scored a little worse than it on ${I.short}.` : `On ${I.short}, ${worse} of ${real.length} models scored worse than it; the backtest table shows the rest.`;
+  $('btSub').textContent = `Each model only ever saw draws before the one it forecast. Replayed over ${comma(R.n)} ${I.short} draws (${nice(R.firstTested, 1)} onward), ${jacks ? jacks + ' jackpot hit(s) occurred' : 'none hit a jackpot'}, and ${worse === real.length ? 'every model’s' : worse + ' of ' + real.length + ' models’'} probability forecasts scored worse than simply assuming every number is equally likely.`;
+  const isPB = !!R.red;
+  const head = `<thead><tr><th>Model</th><th>Numbers matched per draw</th><th>vs. chance</th><th>Luck check</th><th>Draws with 3+ matched</th>${isPB ? '<th>Powerball hits</th>' : ''}<th>Prizes back per $1 (no jackpot)</th><th>Probability score vs. fair odds</th></tr></thead>`;
+  const verdict = z => Math.abs(z) < 2 ? `<span class="tag">Within luck</span>` : z > 0 ? `<span class="tag hi">Above luck*</span>` : `<span class="tag hi">Below luck</span>`;
+  const rows = ms.map(x => `<tr data-m="${x.id}" class="${x.id === S.model ? 'sel' : ''}"><td>${esc(x.name)}</td><td>${fmt(x.avg)}</td><td>${pct(x.lift)}</td><td>${verdict(x.z)} <span class="muted small">${x.z >= 0 ? '+' : '−'}${Math.abs(x.z).toFixed(1)}σ</span></td><td>${x.three}</td>${isPB ? `<td>${x.redHits}</td>` : ''}<td>$${fmt(x.ret, 2)}</td><td>${x.id === 'rand' ? '0.00%' : pct(x.skillW, 2)}</td></tr>`).join('');
+  const ref = `<tr class="ref"><td>Fair-odds expectation</td><td>${fmt(E.avg)}</td><td>0%</td><td></td><td>${E.three.toFixed(1)}</td>${isPB ? `<td>${E.redHits.toFixed(1)}</td>` : ''}<td>$${fmt(E.ret, 2)}</td><td>0.00%</td></tr>`;
+  $('board').innerHTML = head + '<tbody>' + rows + '</tbody><tfoot>' + ref + '</tfoot>';
+  const hi = ms.filter(x => x.z >= 2 && x.id !== 'rand');
+  let hiTxt = '';
+  if (hi.length) {
+    const h = hi[0], half = Math.floor(R.n / 2), a = h.cum[half - 1], b = h.cum[R.n - 1] - a;
+    hiTxt = `<p><strong>*About the ${esc(h.name)} result.</strong> With 7 models tested on 2 games, one of them crossing the usual "significant" line is expected by luck alone: in 200 simulated fair ${I.short} histories, the best of these models reached it ${Math.round(sim.frac2 * 100)}% of the time and typically sat around +${sim.median.toFixed(1)}σ. Its extra matches came ${a > b ? `mostly in the first half of the test period (${a.toFixed(0)} vs. ${b.toFixed(0)} in the second)` : `in both halves (${a.toFixed(0)} and ${b.toFixed(0)})`}, the edge moves around when you change the hot-number window below, and its probability forecasts ${h.skillW < 0 ? 'still scored worse than fair odds' : 'barely beat fair odds'}. A real edge would hold steady on all of these.</p>`;
+  }
+  $('btNote').innerHTML = hiTxt +
+    `<p><strong>How to read this.</strong> "Luck check" is how many standard deviations a model sits from chance; within ±2 is ordinary luck. Prize return leaves out the jackpot and uses the standard prize amounts (${isPB ? 'Powerball without Power Play' : '$200 for 4, $15 for 3, $1 for 2'}), so it swings with a handful of lucky tickets. The probability score compares each model's odds for every number to fair odds, across every draw. It is the most sensitive test here, and below zero means the model did worse than knowing nothing. Click a row to plot that model.</p>`;
+  drawCum();
+}
+
+function renderFair() {
+  const R = RES[S.game], N = R.g.N, T = R.T, exp = T * R.g.k / N;
+  const ids = Array.from({ length: N }, (_, i) => i + 1);
+  const hot = [...ids].sort((a, b) => R.white.recent[b] - R.white.recent[a]).slice(0, 5);
+  const cold = [...ids].sort((a, b) => R.white.recent[a] - R.white.recent[b]).slice(0, 5);
+  const due = [...ids].sort((a, b) => R.white.gaps[b] - R.white.gaps[a]).slice(0, 5);
+  const most = [...ids].sort((a, b) => R.white.total[b] - R.white.total[a])[0], least = [...ids].sort((a, b) => R.white.total[a] - R.white.total[b])[0];
+  const list = (t, arr, f) => `<h3>${t}</h3><div class="balls">${arr.map(n => `<span title="${f(n)}">${ball(n, 0, 1)}</span>`).join('')}</div><p class="small muted" style="margin-top:6px">${arr.map(n => n + ': ' + f(n)).join(' · ')}</p>`;
+  $('lists').innerHTML = `<p><strong>${R.chi.p > 0.05 ? 'Consistent with a fair draw.' : 'Unusual spread worth watching.'}</strong> A chi-square test on all ${comma(T)} draws gives p = ${R.chi.p.toFixed(2)}${R.chiR ? ` for the white balls and p = ${R.chiR.p.toFixed(2)} for the Powerball` : ''}. Anything above 0.05 means the spread of counts looks like normal randomness. Most drawn: ${most} (${R.white.total[most]}×). Least: ${least} (${R.white.total[least]}×). Expected: ${exp.toFixed(0)} each.</p>` +
+    list(`Hot: most drawn, last ${S.hw} draws`, hot, n => R.white.recent[n] + '×') + list(`Cold: least drawn, last ${S.hw} draws`, cold, n => R.white.recent[n] + '×') + list('Overdue: longest since drawn', due, n => R.white.gaps[n] + ' draws');
+  $('freqCap').textContent = `How many times each number was drawn in ${comma(T)} draws. Shaded band: the range a fair draw stays inside about 95% of the time for any one number. With ${N} numbers, a couple outside it is normal.`;
+  drawFreq();
+}
+
+// ---------- charts ----------
+function axisNums(N, W) { const step = W / N >= 16 ? 1 : W / N >= 7 ? 5 : 10; return n => n === 1 || n % step === 0; }
+const hl = (l, r, yv, cls) => `<line x1="${l}" x2="${r}" y1="${yv.toFixed(1)}" y2="${yv.toFixed(1)}" class="${cls}"/>`;
+const tx = (x, y, s, anchor, cls) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}"${anchor ? ` text-anchor="${anchor}"` : ''}${cls ? ` class="${cls}"` : ''}>${s}</text>`;
+function drawProb() {
+  const s = $('probSvg'), R = RES[S.game]; if (!R) return; const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const N = R.g.N, P = R.white.probsNext[S.model], base = R.g.k / N, pick = (S.tk || curTicket()).w;
+  const l = 44, r = 8, t = 30, b = 24, bw = (W - l - r) / N;
+  let mx = base * 1.25, mn = base * 0.8; for (let i = 1; i <= N; i++) { mx = Math.max(mx, P[i]); mn = Math.min(mn, P[i]); }
+  mx *= 1.04; mn = Math.max(0, mn * 0.96);
+  const y = v => t + (H - t - b) * (1 - (v - mn) / (mx - mn)), show = axisNums(N, W - l - r);
+  let g = '';
+  [mn, mx].forEach(v => { g += hl(l, W - r, y(v), 'gl') + tx(l - 6, y(v) + 4, (v * 100).toFixed(1) + '%', 'end'); });
+  g += tx(l - 6, y(base) + 4, (base * 100).toFixed(1) + '%', 'end');
+  let px = -99, py = 0;
+  for (let i = 1; i <= N; i++) {
+    const x = l + (i - 1) * bw, on = pick.includes(i);
+    g += `<rect x="${(x + bw * 0.15).toFixed(1)}" y="${y(P[i]).toFixed(1)}" width="${Math.max(1, bw * 0.7).toFixed(1)}" height="${Math.max(0, H - b - y(P[i])).toFixed(1)}" class="bar${on ? ' on' : ''}"><title>${i}: ${(P[i] * 100).toFixed(2)}%</title></rect>`;
+    if (on) { let ly = y(P[i]) - 6; if (x + bw / 2 - px < 18 && Math.abs(ly - py) < 13) ly = py - 13; g += tx(x + bw / 2, Math.max(11, ly), i, 'middle', 'on'); px = x + bw / 2; py = ly; }
+    else if (show(i)) g += tx(x + bw / 2, H - 7, i, 'middle');
+  }
+  g += hl(l, W - r, y(base), 'fairln');
+  s.innerHTML = g;
+}
+function drawCum() {
+  const s = $('cumSvg'), R = RES[S.game]; if (!R) return; const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const n = R.n, sd = R.E.sd, l = 44, r = 10, t = 14, b = 28;
+  let lim = 2.2 * sd * Math.sqrt(n); R.models.forEach(m => { for (let i = 0; i < n; i += 5) lim = Math.max(lim, Math.abs(m.cum[i]) * 1.08); });
+  const x = i => l + (W - l - r) * i / (n - 1), y = v => t + (H - t - b) * (1 - (v + lim) / (2 * lim));
+  const stepN = Math.max(1, Math.floor(n / Math.max(200, W)));
+  let up = '', dn = ''; for (let i = 0; i < n; i += stepN) { const e = 1.96 * sd * Math.sqrt(i + 1); up += `${x(i).toFixed(1)},${y(e).toFixed(1)} `; dn = `${x(i).toFixed(1)},${y(-e).toFixed(1)} ` + dn; }
+  let g = `<polygon points="${up}${dn}" class="zone"/>`;
+  const step = lim > 40 ? 20 : lim > 20 ? 10 : 5;
+  for (let v = -Math.floor(lim / step) * step; v <= lim; v += step) g += hl(l, W - r, y(v), v === 0 ? 'gl0' : 'gl') + tx(l - 6, y(v) + 4, (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v), 'end');
+  const line = (m, cls) => { let p = ''; for (let i = 0; i < n; i += stepN) p += `${x(i).toFixed(1)},${y(m.cum[i]).toFixed(1)} `; p += `${x(n - 1).toFixed(1)},${y(m.cum[n - 1]).toFixed(1)}`; return `<polyline points="${p}" class="ln ${cls}"/>`; };
+  R.models.forEach(m => { if (m.id !== S.model && m.id !== 'rand') g += line(m, ''); });
+  g += line(R.models.find(m => m.id === 'rand'), 'rand');
+  if (S.model !== 'rand') g += line(R.models.find(m => m.id === S.model), 'sel');
+  g += tx(l, H - 8, nice(R.firstTested, 1), '') + tx(W - r, H - 8, nice(R.lastDraw.date, 1), 'end');
+  g += tx(l + 8, t + 12, W < 520 ? 'Extra matches vs. chance' : 'Running total: extra numbers matched vs. a fair random pick', '');
+  s.innerHTML = g;
+}
+function drawFreq() {
+  const s = $('freqSvg'), R = RES[S.game]; if (!R) return; const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+  const N = R.g.N, T = R.T, p = R.g.k / N, e = T * p, sd = Math.sqrt(T * p * (1 - p));
+  const l = 40, r = 8, t = 10, b = 24, bw = (W - l - r) / N, cnt = R.white.total;
+  let mx = e + 3 * sd, mn = Math.max(0, e - 3.2 * sd); for (let i = 1; i <= N; i++) { mx = Math.max(mx, cnt[i]); mn = Math.min(mn, cnt[i]); }
+  const y = v => t + (H - t - b) * (1 - (v - mn) / (mx - mn)), show = axisNums(N, W - l - r);
+  let g = `<rect x="${l}" y="${y(e + 1.96 * sd).toFixed(1)}" width="${W - l - r}" height="${(y(e - 1.96 * sd) - y(e + 1.96 * sd)).toFixed(1)}" class="zone"/>`;
+  [Math.round(e - 2 * sd), Math.round(e), Math.round(e + 2 * sd)].forEach(v => { g += tx(l - 6, y(v) + 4, v, 'end'); });
+  for (let i = 1; i <= N; i++) { const x = l + (i - 1) * bw, out = Math.abs(cnt[i] - e) > 1.96 * sd; g += `<rect x="${(x + bw * 0.15).toFixed(1)}" y="${y(cnt[i]).toFixed(1)}" width="${Math.max(1, bw * 0.7).toFixed(1)}" height="${Math.max(0, H - b - y(cnt[i])).toFixed(1)}" class="bar ${out ? 'out' : 'ink'}"><title>${i}: drawn ${cnt[i]} times</title></rect>`; if (show(i)) g += tx(x + bw / 2, H - 7, i, 'middle'); }
+  g += hl(l, W - r, y(e), 'fairln');
+  s.innerHTML = g;
+}
+const roP = new ResizeObserver(drawProb); roP.observe($('probSvg'));
+const roC = new ResizeObserver(drawCum); roC.observe($('cumSvg'));
+const roF = new ResizeObserver(drawFreq); roF.observe($('freqSvg'));
+const roPop = new ResizeObserver(() => drawPop(S.tk)); roPop.observe($('popSvg'));
+
+// ---------- render + events ----------
+function renderAll() {
+  const I = INFO[S.game], R = RES[S.game];
+  ['ldl', 'pb'].forEach(g => $('tab-' + g).setAttribute('aria-selected', g === S.game));
+  $('fcTitle').textContent = `${I.name}: the models' forecast for the next draw`;
+  $('fairTitle').textContent = `Is the ${I.short} draw fair? Number frequencies across ${comma(R.T)} draws`;
+  $('srcNote').textContent = I.source + ' Jackpot figures as of ' + LIVE.asOf + ', from Lottery USA, the Illinois Lottery and Powerball. ' + I.prior + LIVE.note;
+  $('addHelp').textContent = S.game === 'ldl' ? 'One draw per line: date, midday or evening, then the 5 numbers. Example: 2026-12-18 midday 3 15 22 30 41. Saved in this browser only.' : 'One draw per line: date, the 5 white balls, then the Powerball. Example: 2026-12-19 4 18 27 44 61 9. Saved in this browser only.';
+  $('addText').value = ''; $('addMsg').textContent = '';
+  renderStatus(); renderForecast(); renderBest(); renderScratch(); renderBacktest(); renderFair();
+}
+function setGame(g) { S.game = g; const h = '#' + (g === 'ldl' ? 'lucky-day' : 'powerball'); if (location.hash !== h) { try { history.replaceState(null, '', h); } catch (e) {} } store.set('lottolab-game', g); renderAll(); }
+document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => setGame(b.dataset.game)));
+$('models').addEventListener('click', e => { const b = e.target.closest('button[data-m]'); if (!b) return; S.model = b.dataset.m; renderForecast(); renderBacktest(); });
+$('styles').addEventListener('click', e => { const b = e.target.closest('button[data-s]'); if (!b) return; if (b.dataset.s === 'reroll') S.seed++; else S.style = b.dataset.s; store.set('lottolab-style', S.style); renderForecast(); });
+let vT; $('vForm').addEventListener('input', e => { const num = v => { const x = parseFloat(String(v).replace(/[$,%\s]/g, '')); return isFinite(x) ? x : null; }; const V = S.val[S.game];
+  const pos = v => { const x = num(v); return x == null ? null : Math.max(0, x); };
+  if (e.target.id === 'vJ') { V.J = pos(e.target.value); if (V.Sedit !== true) V.S = null; } if (e.target.id === 'vT') S.tax = Math.min(60, Math.max(0, num(e.target.value) ?? 40)); if (e.target.id === 'vS') { V.S = pos(e.target.value); V.Sedit = V.S != null; }
+  clearTimeout(vT); vT = setTimeout(() => { renderValue(S.tk); renderBest(); }, 200); });
+$('vForm').addEventListener('submit', e => e.preventDefault());
+$('scChips').addEventListener('click', e => { const b = e.target.closest('button[data-f]'); if (!b) return; S.sc = b.dataset.f; renderScratch(); });
+$('board').addEventListener('click', e => { const tr = e.target.closest('tr[data-m]'); if (!tr) return; S.model = tr.dataset.m; renderForecast(); renderBacktest(); });
+let hwT; $('hw').addEventListener('input', e => { S.hw = +e.target.value; $('hwOut').textContent = S.hw; clearTimeout(hwT); hwT = setTimeout(() => { compute('ldl'); compute('pb'); renderAll(); store.set('lottolab-hw', S.hw); }, 250); });
+window.addEventListener('hashchange', () => { const g = location.hash === '#powerball' ? 'pb' : 'ldl'; if (g !== S.game) setGame(g); });
+
+// sortable draw key: plain string order puts 'e' (evening) before 'm' (midday) on the same date
+const drawOrder = k => k.slice(0, 6) + (k[6] === 'm' ? '1' : k[6] === 'e' ? '2' : '');
+const niceKey = k => nice('20' + k.slice(0, 2) + '-' + k.slice(2, 4) + '-' + k.slice(4, 6), 1) + (k[6] === 'm' ? ' midday' : k[6] === 'e' ? ' evening' : '');
+function toLine(line, game, last) {
+  const t = line.trim().replace(/,/g, ' '); if (!t) return null;
+  let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})\s+(.*)$/) || t.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(.*)$/);
+  if (!m) throw 'Could not read the date in: ' + t;
+  let Y, M, D; if (m[1].length === 4) [Y, M, D] = [m[1], m[2], m[3]]; else [M, D, Y] = [m[1], m[2], m[3]];
+  const dt = new Date(+Y, +M - 1, +D);
+  if (+Y < 2000 || +Y > 2099 || dt.getMonth() !== +M - 1 || dt.getDate() !== +D) throw 'Not a real date in: ' + t;
+  let rest = m[4].split(/\s+/), tag = '';
+  if (game === 'ldl') { const w = (rest.shift() || '').toLowerCase(); tag = w.startsWith('m') ? 'm' : w.startsWith('e') ? 'e' : ''; if (!tag) throw 'Say midday or evening in: ' + t; }
+  const n = rest.map(Number); const need = game === 'ldl' ? 5 : 6;
+  if (n.length !== need || n.some(x => !Number.isInteger(x))) throw `Need ${need} numbers in: ` + t;
+  const w = n.slice(0, 5), max = game === 'ldl' ? 45 : 69;
+  if (w.some(x => x < 1 || x > max) || new Set(w).size !== 5) throw `White numbers must be 5 different values from 1 to ${max} in: ` + t;
+  if (game === 'pb' && (n[5] < 1 || n[5] > 26)) throw 'The Powerball must be 1 to 26 in: ' + t;
+  const key = String(Y).slice(2) + String(M).padStart(2, '0') + String(D).padStart(2, '0') + tag;
+  if (drawOrder(key) <= drawOrder(last)) throw 'Each draw must be newer than your latest one (' + niceKey(last) + ') and listed in order: ' + t;
+  return key + ' ' + w.sort((a, b) => a - b).map(x => String(x).padStart(2, '0')).join(' ') + (game === 'pb' ? ' ' + String(n[5]).padStart(2, '0') : '');
+}
+$('addBtn').addEventListener('click', () => {
+  const g = S.game, extra = extraLines(g).join('\n');
+  const all = (RAW[g] + '\n' + extra).trim().split('\n'); let last = all[all.length - 1].split(/\s+/)[0];
+  try {
+    const out = []; for (const l of $('addText').value.split('\n')) { const r = toLine(l, g, last); if (r) { out.push(r); last = r.split(' ')[0]; } }
+    if (!out.length) { $('addMsg').textContent = 'Nothing to add.'; return; }
+    store.set('lottolab-extra-' + g, (extra ? extra + '\n' : '') + out.join('\n')); compute(g); renderAll(); $('addMsg').textContent = `Added ${out.length} draw${out.length > 1 ? 's' : ''} and reran every model. Jackpot figures at the top don't update on their own.`;
+  } catch (err) { $('addMsg').textContent = String(err); }
+});
+$('clearBtn').addEventListener('click', () => { store.set('lottolab-extra-' + S.game, ''); compute(S.game); renderAll(); $('addMsg').textContent = 'Removed the draws you added.'; });
+
+(async () => {
+  try {
+    const st = store.get('lottolab-style'); if (['model', 'balanced', 'crowd'].includes(st)) S.style = st;
+    const hw = +store.get('lottolab-hw'); if (hw >= 10 && hw <= 300) { S.hw = hw; $('hw').value = hw; $('hwOut').textContent = hw; }
+    const live = fetch('data/live.json', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).catch(() => null);
+    const [a, b] = await Promise.all([INFO.ldl.file, INFO.pb.file].map(f => fetch(f, { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(f); return r.text(); })));
+    applyLive(await live);
+    RAW.ldl = a.trim(); RAW.pb = b.trim();
+    compute('ldl'); compute('pb');
+    const g = location.hash === '#powerball' ? 'pb' : location.hash === '#lucky-day' ? 'ldl' : (store.get('lottolab-game') === 'pb' ? 'pb' : 'ldl');
+    setGame(g);
+  } catch (e) { $('btHead').textContent = 'The draw history could not be loaded. Reload the page to try again.'; }
+})();
+}
+</script>
+</body>
+</html>

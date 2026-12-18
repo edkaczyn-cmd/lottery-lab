@@ -1,0 +1,35 @@
+name: Refresh lottery lab
+on:
+  schedule:
+    - cron: "43 5 * * *"    # 11:43 pm Central (12:43 am in summer), after the Lucky Day evening and Powerball draws
+  workflow_dispatch:         # the "Run workflow" button: refresh now
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: refresh-lab
+  cancel-in-progress: false
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add new draws and current jackpots
+        run: python3 update_lab.py
+      - name: Save the new data to the repository
+        run: |
+          git config user.name "lottery-lab-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lab/data
+          git diff --cached --quiet || git commit -m "Refresh draws and jackpots $(TZ=America/Chicago date '+%b %-d %-I:%M %p') CT"
+          git push
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: lab
+      - id: deploy
+        uses: actions/deploy-pages@v4
