@@ -1,10 +1,10 @@
 {
  "ldl": {
-  "cash": 200000.0,
-  "jackpot": "$200,000",
+  "cash": 250000.0,
+  "jackpot": "$250,000",
   "sinceWon": "Dec. 19",
-  "jackpotSub": "Advertised for the Dec. 21 midday draw; last won Dec. 19",
-  "source": "Draw history: Illinois Lottery results, 1,522 drawings from Nov. 20, 2024 to the Dec. 20, 2026 evening draw (the 1-to-45 format; formerly Little Lotto).",
+  "jackpotSub": "Advertised for the Dec. 21 evening draw; last won Dec. 19",
+  "source": "Draw history: Illinois Lottery results, 1,523 drawings from Nov. 20, 2024 to the Dec. 21, 2026 midday draw (the 1-to-45 format; formerly Little Lotto).",
   "last": {
    "key": "261219e",
    "when": "Dec. 19, 2026",
@@ -12,7 +12,7 @@
    "auto": true,
    "sub": "Saturday evening draw (5 6 11 15 38): jackpot won; winner details not posted here"
   },
-  "checkedAt": "2026-12-21T07:33",
+  "checkedAt": "2026-12-21T15:16",
   "prior": "Previous jackpot win: Dec. 6, 2026."
  },
  "pb": {
@@ -26,7 +26,7 @@
    "when": "Dec. 9, 2026",
    "sub": "Wednesday: won in Oregon on an advertised jackpot of about $128 million (11 19 46 47 60, Powerball 5)"
   },
-  "checkedAt": "2026-12-21T07:33"
+  "checkedAt": "2026-12-21T15:16"
  },
  "mm": {
   "adv": "$80 million",
@@ -34,7 +34,7 @@
   "cash": 33500000.0,
   "next": "Tue, Dec. 22",
   "last": "Mega Millions' last jackpot was won Dec. 8 in Wood River, Ill. ($783 million).",
-  "checkedAt": "2026-12-21T07:33"
+  "checkedAt": "2026-12-21T15:16"
  },
  "lotto": {
   "adv": "$5.45 million",
@@ -42,17 +42,17 @@
   "next": "Mon, Dec. 21"
  },
  "asOf": "Dec. 21, 2026",
- "updated": "2026-12-21T07:33-06:00",
+ "updated": "2026-12-21T15:16-06:00",
  "log": [
   "Lucky Day midday draws: lotteryusa.com (10 rows)",
   "Lucky Day evening draws: lotteryusa.com (10 rows)",
-  "Lucky Day draws: lottery.net (30 days)",
+  "Lucky Day draws: lottery.net (31 days)",
   "Powerball draws: data.ny.gov (1 since 2026-12-19)",
   "Powerball draws: lotteryusa.com (0 rows)",
   "Powerball draws: lottery.net (13 rows)",
   "illinoislottery.com not readable (HTTPError 403)",
-  "Lucky Day jackpot: lotteryusa.com (midday-lucky-day-lotto)",
-  "Powerball jackpot: powerball.com",
+  "Lucky Day jackpot: lotteryusa.com (lucky-day-lotto-evening)",
+  "Powerball jackpot: lotteryusa.com",
   "Mega Millions jackpot: lotteryusa.com",
   "Illinois Lotto jackpot: lotteryusa.com"
  ]
