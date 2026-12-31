@@ -1,10 +1,10 @@
 {
  "ldl": {
-  "cash": 700000.0,
-  "jackpot": "$700,000",
+  "cash": 750000.0,
+  "jackpot": "$750,000",
   "sinceWon": "Dec. 24",
-  "jackpotSub": "Advertised for the Dec. 31 midday draw; last won Dec. 24",
-  "source": "Draw history: Illinois Lottery results, 1,542 drawings from Nov. 20, 2024 to the Dec. 30, 2026 evening draw (the 1-to-45 format; formerly Little Lotto).",
+  "jackpotSub": "Advertised for the Dec. 31 evening draw; last won Dec. 24",
+  "source": "Draw history: Illinois Lottery results, 1,543 drawings from Nov. 20, 2024 to the Dec. 31, 2026 midday draw (the 1-to-45 format; formerly Little Lotto).",
   "last": {
    "key": "261224e",
    "when": "Dec. 24, 2026",
@@ -12,21 +12,21 @@
    "auto": true,
    "sub": "Thursday evening draw (5 13 20 22 25): jackpot won; winner details not posted here"
   },
-  "checkedAt": "2026-12-31T07:29",
+  "checkedAt": "2026-12-31T14:10",
   "prior": "Previous jackpot win: Dec. 19, 2026."
  },
  "pb": {
   "adv": 165000000.0,
-  "cash": 69300000.0,
+  "cash": 68400000.0,
   "jackpot": "$165 million",
-  "jackpotSub": "Estimate for Sat, Jan. 2 (cash $69.3 million)",
+  "jackpotSub": "Estimate for Sat, Jan. 2 (cash $68.4 million)",
   "source": "Draw history: New York State open data, Lottery USA and Lottery.net (Powerball winning numbers), 1,453 drawings from Oct. 7, 2015, when the current 69 and 26 ball format began, to Dec. 30, 2026.",
   "last": {
    "key": "261209",
    "when": "Dec. 9, 2026",
    "sub": "Wednesday: won in Oregon on an advertised jackpot of about $128 million (11 19 46 47 60, Powerball 5)"
   },
-  "checkedAt": "2026-12-31T07:29"
+  "checkedAt": "2026-12-31T14:10"
  },
  "mm": {
   "adv": "$110 million",
@@ -34,7 +34,7 @@
   "cash": 45300000.0,
   "next": "Fri, Jan. 1",
   "last": "Mega Millions' last jackpot was won Dec. 8 in Wood River, Ill. ($783 million).",
-  "checkedAt": "2026-12-31T07:29"
+  "checkedAt": "2026-12-31T14:10"
  },
  "lotto": {
   "adv": "$6.05 million",
@@ -42,17 +42,17 @@
   "next": "Thu, Dec. 31"
  },
  "asOf": "Dec. 31, 2026",
- "updated": "2026-12-31T07:29-06:00",
+ "updated": "2026-12-31T14:10-06:00",
  "log": [
   "Lucky Day midday draws: lotteryusa.com (10 rows)",
   "Lucky Day evening draws: lotteryusa.com (10 rows)",
-  "Lucky Day draws: lottery.net (30 days)",
-  "Powerball draws: data.ny.gov (2 since 2026-12-28)",
+  "Lucky Day draws: lottery.net (31 days)",
+  "Powerball draws: data.ny.gov (1 since 2026-12-30)",
   "Powerball draws: lotteryusa.com (0 rows)",
   "Powerball draws: lottery.net (13 rows)",
   "illinoislottery.com not readable (HTTPError 403)",
-  "Lucky Day jackpot: lotteryusa.com (midday-lucky-day-lotto)",
-  "Powerball jackpot: lotteryusa.com",
+  "Lucky Day jackpot: lotteryusa.com (lucky-day-lotto-evening)",
+  "Powerball jackpot: powerball.com",
   "Mega Millions jackpot: lotteryusa.com",
   "Illinois Lotto jackpot: lotteryusa.com"
  ]
