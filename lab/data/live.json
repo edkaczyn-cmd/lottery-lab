@@ -1,19 +1,19 @@
 {
  "ldl": {
-  "cash": 800000.0,
-  "jackpot": "$800,000",
-  "sinceWon": "Dec. 24",
-  "jackpotSub": "Advertised for the Jan. 1 midday draw; last won Dec. 24",
+  "cash": 100000.0,
+  "jackpot": "$100,000",
+  "sinceWon": "Jan. 1",
+  "jackpotSub": "Advertised for the Jan. 1 evening draw; last won Jan. 1",
   "source": "Draw history: Illinois Lottery results, 1,544 drawings from Nov. 20, 2024 to the Dec. 31, 2026 evening draw (the 1-to-45 format; formerly Little Lotto).",
   "last": {
-   "key": "261224e",
-   "when": "Dec. 24, 2026",
+   "key": "270101m",
+   "when": "Jan. 1, 2027",
    "maybe": [],
    "auto": true,
-   "sub": "Thursday evening draw (5 13 20 22 25): jackpot won; winner details not posted here"
+   "sub": "Friday midday draw: jackpot won; winner details not posted here"
   },
-  "checkedAt": "2027-01-01T07:57",
-  "prior": "Previous jackpot win: Dec. 19, 2026."
+  "checkedAt": "2027-01-01T14:27",
+  "prior": "Previous jackpot win: Dec. 24, 2026."
  },
  "pb": {
   "adv": 165000000.0,
@@ -26,7 +26,7 @@
    "when": "Dec. 9, 2026",
    "sub": "Wednesday: won in Oregon on an advertised jackpot of about $128 million (11 19 46 47 60, Powerball 5)"
   },
-  "checkedAt": "2027-01-01T07:57"
+  "checkedAt": "2027-01-01T14:27"
  },
  "mm": {
   "adv": "$110 million",
@@ -34,7 +34,7 @@
   "cash": 45300000.0,
   "next": "Fri, Jan. 1",
   "last": "Mega Millions' last jackpot was won Dec. 8 in Wood River, Ill. ($783 million).",
-  "checkedAt": "2027-01-01T07:57"
+  "checkedAt": "2027-01-01T14:27"
  },
  "lotto": {
   "adv": "$6.2 million",
@@ -42,16 +42,19 @@
   "next": "Sat, Jan. 2"
  },
  "asOf": "Jan. 1, 2027",
- "updated": "2027-01-01T07:57-06:00",
+ "updated": "2027-01-01T14:27-06:00",
  "log": [
   "Lucky Day midday draws: lotteryusa.com (10 rows)",
   "Lucky Day evening draws: lotteryusa.com (10 rows)",
-  "Lucky Day draws: lottery.net (30 days)",
+  "Lucky Day draws: lottery.net not readable (URLError)",
+  "Lucky Day: 270101m seen on one site only so far; adding it once a second site agrees or the draw is 6 hours old",
+  "Lucky Day: waiting for the 270101m draw",
   "Powerball draws: data.ny.gov (1 since 2026-12-30)",
   "Powerball draws: lotteryusa.com (0 rows)",
-  "Powerball draws: lottery.net (13 rows)",
+  "Powerball draws: lottery.net not readable (URLError)",
   "illinoislottery.com not readable (HTTPError 403)",
-  "Lucky Day jackpot: lotteryusa.com (midday-lucky-day-lotto)",
+  "Lucky Day jackpot: lotteryusa.com (lucky-day-lotto-evening)",
+  "Lucky Day jackpot reset; win placed at 270101m",
   "Powerball jackpot: lotteryusa.com",
   "Mega Millions jackpot: lotteryusa.com",
   "Illinois Lotto jackpot: lotteryusa.com"
